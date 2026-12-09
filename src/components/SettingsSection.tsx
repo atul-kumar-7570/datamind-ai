@@ -185,7 +185,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
                 type="button"
                 disabled={health.loading}
                 onClick={runHealthCheck}
-                className="dm-input inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium hover:border-blue-500/40 cursor-pointer"
+                className="dm-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-medium cursor-pointer"
               >
                 {health.loading ? (
                   <RefreshCw className="h-3.5 w-3.5 animate-spin" />

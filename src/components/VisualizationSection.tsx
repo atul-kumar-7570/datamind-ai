@@ -461,7 +461,7 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({
                   setYCol(rec.y);
                   setAiExplain(null);
                 }}
-                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-left transition-colors hover:border-blue-500/50 cursor-pointer"
+                className="dm-card-interactive rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 text-left cursor-pointer"
               >
                 <span className="font-mono text-[10px] uppercase text-blue-500">{rec.type}</span>
                 <p className="mt-1 truncate text-xs font-semibold text-[var(--text-primary)]">{rec.label}</p>
@@ -475,8 +475,10 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({
       {/* Builder Controls */}
       <div className="dm-card p-6">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
-          <div className="flex items-center gap-2.5">
-            <BarChart3 className="h-5 w-5 text-blue-500" />
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/12 text-blue-500">
+              <BarChart3 className="h-5 w-5" />
+            </div>
             <div>
               <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
                 Interactive Chart Studio
@@ -493,7 +495,7 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({
                 type="button"
                 disabled={isExportingPng}
                 onClick={handleDownloadPng}
-                className="dm-input inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium hover:border-blue-500/40 cursor-pointer"
+                className="dm-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>{isExportingPng ? 'Exporting...' : 'Download PNG'}</span>
@@ -503,7 +505,7 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({
               type="button"
               disabled={isExplaining}
               onClick={handleExplainChart}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50 cursor-pointer"
+              className="dm-btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50 cursor-pointer"
             >
               {isExplaining ? (
                 <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -516,7 +518,7 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({
         </div>
 
         {/* Chart Type Tabs */}
-        <div className="mt-4 flex flex-wrap gap-1.5">
+        <div className="mt-4 inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1">
           {(
             [
               { id: 'bar', label: 'Bar' },
@@ -543,10 +545,10 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({
                   setXCol(numericCols[0]);
                 }
               }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all cursor-pointer ${
                 chartType === t.id
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               {t.label}

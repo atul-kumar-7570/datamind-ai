@@ -231,7 +231,7 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
                 type="button"
                 disabled={isAsking}
                 onClick={handleRegenerateLast}
-                className="dm-input inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium hover:border-blue-500/40 disabled:opacity-40 cursor-pointer"
+                className="dm-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium disabled:opacity-40 cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Regenerate</span>
@@ -241,7 +241,7 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
               type="button"
               disabled={isAsking}
               onClick={onNewThread}
-              className="dm-input inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium hover:border-blue-500/40 disabled:opacity-40 cursor-pointer"
+              className="dm-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium disabled:opacity-40 cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>New Conversation</span>
@@ -250,8 +250,8 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
         </div>
 
         {/* Suggested Data Science Prompts */}
-        <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 px-6 py-3">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+        <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 px-6 py-3.5">
+          <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
             Suggested Analyst Prompts
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -261,7 +261,7 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
                 type="button"
                 disabled={isAsking}
                 onClick={() => handleAskSubmit(sq)}
-                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--text-secondary)] transition-colors hover:border-blue-500/50 hover:text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs text-[var(--text-secondary)] transition-all hover:border-blue-500/50 hover:text-[var(--text-primary)] active:scale-[0.98] disabled:opacity-50 cursor-pointer"
               >
                 {sq}
               </button>
@@ -373,7 +373,7 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
               e.preventDefault();
               handleAskSubmit();
             }}
-            className="flex gap-2"
+            className="flex flex-col sm:flex-row gap-2"
           >
             <input
               type="text"
@@ -385,7 +385,7 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
             <button
               type="submit"
               disabled={isAsking || !question.trim()}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
+              className="dm-btn-primary inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Send className="h-4 w-4" />
               <span>{isAsking ? 'Streaming...' : 'Send'}</span>
@@ -410,7 +410,7 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
             type="button"
             disabled={isGenerating}
             onClick={handleGenerateInsights}
-            className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs font-semibold text-blue-500 hover:bg-blue-500/20 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+            className="dm-btn-secondary inline-flex min-h-[38px] items-center gap-2 rounded-xl border-blue-500/35 bg-blue-500/10 px-4 py-2 text-xs font-semibold text-blue-500 hover:bg-blue-500/18 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
           >
             {isGenerating ? (
               <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -428,15 +428,23 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
         </div>
 
         {insightsError && (
-          <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-400">
+          <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-500/40 bg-red-500/10 p-3.5 text-xs text-red-400">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{insightsError}</span>
           </div>
         )}
 
+        {isGenerating && !insights && (
+          <div className="mt-5 space-y-3 border-t border-[var(--border-subtle)] pt-5">
+            <div className="h-4 w-40 animate-pulse rounded-md bg-[var(--bg-elevated)]" />
+            <div className="h-4 w-full animate-pulse rounded-md bg-[var(--bg-elevated)]" />
+            <div className="h-4 w-4/5 animate-pulse rounded-md bg-[var(--bg-elevated)]" />
+          </div>
+        )}
+
         {insights && (
           <div className="mt-5 space-y-5 border-t border-[var(--border-subtle)] pt-5">
-            <div>
+            <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-4">
               <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-blue-500">
                 Executive Summary
               </h3>
@@ -444,11 +452,11 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4">
                 <h4 className="text-xs font-semibold text-[var(--text-primary)]">Anomaly Diagnosis</h4>
                 <MarkdownContent content={insights.anomalyInterpretation} className="mt-1.5 text-xs" />
               </div>
-              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4">
                 <h4 className="text-xs font-semibold text-[var(--text-primary)]">Forecast Outlook</h4>
                 <MarkdownContent content={insights.forecastInterpretation} className="mt-1.5 text-xs" />
               </div>
@@ -460,15 +468,38 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
                   Key Findings
                 </h4>
                 <div className="space-y-3">
-                  {insights.keyFindings.map((f, idx) => (
-                    <div key={idx} className="rounded-lg border border-[var(--border-subtle)] p-3.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[var(--text-primary)]">{f.title}</span>
-                        <span className="font-mono text-[10px] uppercase text-blue-500">{f.impact}</span>
+                  {insights.keyFindings.map((f, idx) => {
+                    const borderAccent =
+                      f.impact === 'positive'
+                        ? 'border-l-emerald-500'
+                        : f.impact === 'critical'
+                          ? 'border-l-red-500'
+                          : f.impact === 'warning'
+                            ? 'border-l-amber-500'
+                            : 'border-l-blue-500';
+                    const badgeStyle =
+                      f.impact === 'positive'
+                        ? 'bg-emerald-500/12 text-emerald-500'
+                        : f.impact === 'critical'
+                          ? 'bg-red-500/12 text-red-400'
+                          : f.impact === 'warning'
+                            ? 'bg-amber-500/12 text-amber-500'
+                            : 'bg-blue-500/12 text-blue-500';
+                    return (
+                      <div
+                        key={idx}
+                        className={`rounded-xl border border-[var(--border-subtle)] border-l-[3px] ${borderAccent} p-4`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[var(--text-primary)]">{f.title}</span>
+                          <span className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium uppercase ${badgeStyle}`}>
+                            {f.impact}
+                          </span>
+                        </div>
+                        <MarkdownContent content={f.detail} className="mt-1.5 text-xs" />
                       </div>
-                      <MarkdownContent content={f.detail} className="mt-1 text-xs" />
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
@@ -477,15 +508,26 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
                   Recommended Actions
                 </h4>
                 <div className="space-y-3">
-                  {insights.recommendedActions.map((a, idx) => (
-                    <div key={idx} className="rounded-lg border border-[var(--border-subtle)] p-3.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[var(--text-primary)]">{a.action}</span>
-                        <span className="font-mono text-[10px] uppercase text-amber-500">{a.priority}</span>
+                  {insights.recommendedActions.map((a, idx) => {
+                    const p = a.priority.toLowerCase();
+                    const pBadge =
+                      p === 'high'
+                        ? 'bg-red-500/12 text-red-400'
+                        : p === 'medium'
+                          ? 'bg-amber-500/12 text-amber-500'
+                          : 'bg-blue-500/12 text-blue-500';
+                    return (
+                      <div key={idx} className="rounded-xl border border-[var(--border-subtle)] p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[var(--text-primary)]">{a.action}</span>
+                          <span className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium uppercase ${pBadge}`}>
+                            {a.priority}
+                          </span>
+                        </div>
+                        <MarkdownContent content={a.rationale} className="mt-1.5 text-xs" />
                       </div>
-                      <MarkdownContent content={a.rationale} className="mt-1 text-xs" />
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>

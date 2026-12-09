@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search, ArrowUpDown, AlertTriangle } from 'lucide-react';
+import { Search, ArrowUpDown, AlertTriangle, FileSpreadsheet, Layers, CheckCircle2, ShieldCheck } from 'lucide-react';
 import type {
   AnomalySummary,
   ColumnRoles,
@@ -107,8 +107,13 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
       {/* Profiling Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="dm-card p-5">
-          <p className="text-xs font-medium text-[var(--text-secondary)]">Dataset & Size</p>
-          <p className="mt-2 truncate font-mono text-sm font-semibold text-[var(--text-primary)]" title={dataset.fileName}>
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-[var(--text-secondary)]">Dataset &amp; Size</p>
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-500/12 text-blue-500">
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <p className="mt-2.5 truncate font-mono text-sm font-semibold text-[var(--text-primary)]" title={dataset.fileName}>
             {dataset.fileName}
           </p>
           <p className="mt-1 font-mono text-xs text-[var(--text-muted)] tabular-nums">
@@ -117,8 +122,13 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
         </div>
 
         <div className="dm-card p-5">
-          <p className="text-xs font-medium text-[var(--text-secondary)]">Shape & Schema</p>
-          <p className="mt-2 font-mono text-xl font-bold text-[var(--text-primary)] tabular-nums">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-[var(--text-secondary)]">Shape &amp; Schema</p>
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/12 text-indigo-500">
+              <Layers className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <p className="mt-2.5 font-mono text-xl font-bold text-[var(--text-primary)] tabular-nums">
             {formatNumber(analysis.quality.totalRows, 0)} rows · {analysis.quality.totalColumns} cols
           </p>
           <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
@@ -127,8 +137,13 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
         </div>
 
         <div className="dm-card p-5">
-          <p className="text-xs font-medium text-[var(--text-secondary)]">Completeness</p>
-          <p className="mt-2 font-mono text-xl font-bold text-[var(--text-primary)] tabular-nums">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-[var(--text-secondary)]">Completeness</p>
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-500">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <p className="mt-2.5 font-mono text-xl font-bold text-[var(--text-primary)] tabular-nums">
             {(100 - analysis.quality.missingRatePct).toFixed(1)}%
           </p>
           <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
@@ -137,9 +152,14 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
         </div>
 
         <div className="dm-card p-5">
-          <p className="text-xs font-medium text-[var(--text-secondary)]">Quality Indicator</p>
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-[var(--text-secondary)]">Quality Indicator</p>
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500/12 text-violet-500">
+              <ShieldCheck className="h-3.5 w-3.5" />
+            </span>
+          </div>
           <p
-            className={`mt-2 font-mono text-xl font-bold tabular-nums ${
+            className={`mt-2.5 font-mono text-xl font-bold tabular-nums ${
               analysis.qualityScore >= 85
                 ? 'text-emerald-500'
                 : analysis.qualityScore >= 65
@@ -474,7 +494,7 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-[var(--border-subtle)]">
+        <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)]">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-xs font-medium text-[var(--text-secondary)]">
@@ -569,7 +589,7 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
                 type="button"
                 disabled={safePage <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="dm-input rounded-md px-3 py-1.5 hover:border-blue-500/40 disabled:opacity-40 cursor-pointer"
+                className="dm-btn-secondary rounded-lg px-3 py-1.5 disabled:opacity-40 cursor-pointer"
               >
                 Previous
               </button>
@@ -577,7 +597,7 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
                 type="button"
                 disabled={safePage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="dm-input rounded-md px-3 py-1.5 hover:border-blue-500/40 disabled:opacity-40 cursor-pointer"
+                className="dm-btn-secondary rounded-lg px-3 py-1.5 disabled:opacity-40 cursor-pointer"
               >
                 Next
               </button>

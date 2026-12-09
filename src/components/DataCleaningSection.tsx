@@ -105,7 +105,7 @@ export const DataCleaningSection: React.FC<DataCleaningSectionProps> = ({
                 onUndo();
                 setPreview(null);
               }}
-              className="dm-input inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium disabled:opacity-40 cursor-pointer"
+              className="dm-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium disabled:opacity-40 cursor-pointer"
             >
               <Undo2 className="h-3.5 w-3.5" />
               <span>Undo</span>
@@ -118,7 +118,7 @@ export const DataCleaningSection: React.FC<DataCleaningSectionProps> = ({
                 setPreview(null);
                 setAppliedBanner('Restored original uploaded dataset.');
               }}
-              className="dm-input inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium disabled:opacity-40 cursor-pointer"
+              className="dm-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium disabled:opacity-40 cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Reset to Original</span>
@@ -126,7 +126,7 @@ export const DataCleaningSection: React.FC<DataCleaningSectionProps> = ({
             <button
               type="button"
               onClick={() => exportDatasetCsv(dataset, isModified ? 'cleaned' : 'dataset')}
-              className="dm-input inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium hover:border-blue-500/40 cursor-pointer"
+              className="dm-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Download CSV</span>
@@ -134,7 +134,7 @@ export const DataCleaningSection: React.FC<DataCleaningSectionProps> = ({
             <button
               type="button"
               onClick={() => exportDatasetExcel(dataset, analysis)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 cursor-pointer"
+              className="dm-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Download Excel</span>
@@ -408,8 +408,12 @@ export const DataCleaningSection: React.FC<DataCleaningSectionProps> = ({
                     <tr key={idx}>
                       <td className="py-2 pr-4 font-mono text-[var(--text-muted)]">{chg.rowNumber}</td>
                       <td className="py-2 pr-4 font-medium text-[var(--text-primary)]">{chg.column}</td>
-                      <td className="py-2 pr-4 font-mono text-red-400">{chg.before}</td>
-                      <td className="py-2 font-mono text-emerald-500">{chg.after}</td>
+                      <td className="py-2 pr-4 font-mono">
+                        <span className="rounded bg-red-500/12 px-1.5 py-0.5 text-red-400">{chg.before}</span>
+                      </td>
+                      <td className="py-2 font-mono">
+                        <span className="rounded bg-emerald-500/12 px-1.5 py-0.5 text-emerald-500 font-semibold">{chg.after}</span>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

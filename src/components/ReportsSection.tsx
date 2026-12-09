@@ -169,9 +169,9 @@ export const ReportsSection: React.FC<ReportsSectionProps> = ({
 
       {/* Export Formats */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="dm-card flex flex-col justify-between p-6">
+        <div className="dm-card dm-card-interactive flex flex-col justify-between p-6">
           <div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-500/12 text-blue-500">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/12 text-blue-500">
               <FileText className="h-5 w-5" />
             </div>
             <h3 className="mt-4 font-display text-base font-semibold text-[var(--text-primary)]">
@@ -185,16 +185,16 @@ export const ReportsSection: React.FC<ReportsSectionProps> = ({
             type="button"
             disabled={isExportingPdf}
             onClick={handlePdfExport}
-            className="mt-5 inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50 cursor-pointer"
+            className="dm-btn-primary mt-5 inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold disabled:opacity-50 cursor-pointer"
           >
             {isExportingPdf ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             <span>{isExportingPdf ? 'Building PDF Report...' : 'Download PDF Report'}</span>
           </button>
         </div>
 
-        <div className="dm-card flex flex-col justify-between p-6">
+        <div className="dm-card dm-card-interactive flex flex-col justify-between p-6">
           <div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-500">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-500">
               <FileSpreadsheet className="h-5 w-5" />
             </div>
             <h3 className="mt-4 font-display text-base font-semibold text-[var(--text-primary)]">
@@ -211,16 +211,16 @@ export const ReportsSection: React.FC<ReportsSectionProps> = ({
               onLogActivity('export', 'Exported Excel Workbook', dataset.fileName);
               setSuccessMsg('Excel workbook (.xlsx) downloaded.');
             }}
-            className="mt-5 inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-500 cursor-pointer"
+            className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-500 active:scale-[0.985] transition-all cursor-pointer"
           >
             <Download className="h-4 w-4" />
             <span>Download Excel (.xlsx)</span>
           </button>
         </div>
 
-        <div className="dm-card flex flex-col justify-between p-6">
+        <div className="dm-card dm-card-interactive flex flex-col justify-between p-6">
           <div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-500/12 text-indigo-500">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/12 text-indigo-500">
               <FileSpreadsheet className="h-5 w-5" />
             </div>
             <h3 className="mt-4 font-display text-base font-semibold text-[var(--text-primary)]">
@@ -237,16 +237,16 @@ export const ReportsSection: React.FC<ReportsSectionProps> = ({
               onLogActivity('export', 'Exported CSV Dataset', dataset.fileName);
               setSuccessMsg('CSV dataset downloaded.');
             }}
-            className="dm-input mt-5 inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold hover:border-blue-500/40 cursor-pointer"
+            className="dm-btn-secondary mt-5 inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold cursor-pointer"
           >
             <Download className="h-4 w-4" />
             <span>Download CSV</span>
           </button>
         </div>
 
-        <div className="dm-card flex flex-col justify-between p-6">
+        <div className="dm-card dm-card-interactive flex flex-col justify-between p-6">
           <div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-violet-500/12 text-violet-500">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/12 text-violet-500">
               <FileJson className="h-5 w-5" />
             </div>
             <h3 className="mt-4 font-display text-base font-semibold text-[var(--text-primary)]">
@@ -263,7 +263,7 @@ export const ReportsSection: React.FC<ReportsSectionProps> = ({
               onLogActivity('export', 'Exported Analysis JSON', dataset.fileName);
               setSuccessMsg('Analysis JSON snapshot downloaded.');
             }}
-            className="dm-input mt-5 inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold hover:border-blue-500/40 cursor-pointer"
+            className="dm-btn-secondary mt-5 inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold cursor-pointer"
           >
             <Download className="h-4 w-4" />
             <span>Download Analysis JSON</span>

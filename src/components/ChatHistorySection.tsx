@@ -125,7 +125,7 @@ export const ChatHistorySection: React.FC<ChatHistorySectionProps> = ({
                     disabled={!hasDataset}
                     onClick={() => onSelectThread(thread.id)}
                     title={hasDataset ? 'Open in AI Data Chat' : 'Load a dataset first to open chat'}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-40 cursor-pointer"
+                    className="dm-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold disabled:opacity-40 cursor-pointer"
                   >
                     <span>Open</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -133,7 +133,7 @@ export const ChatHistorySection: React.FC<ChatHistorySectionProps> = ({
                   <button
                     type="button"
                     onClick={() => onDeleteThread(thread.id)}
-                    className="dm-input rounded-lg p-1.5 text-[var(--text-muted)] hover:text-red-400 cursor-pointer"
+                    className="dm-btn-secondary rounded-xl p-1.5 text-[var(--text-muted)] hover:text-red-400 cursor-pointer"
                     title="Delete conversation"
                   >
                     <Trash2 className="h-3.5 w-3.5" />

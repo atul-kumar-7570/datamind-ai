@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Upload, Menu, Sun, Moon, Database } from 'lucide-react';
+import { Upload, Menu, Sun, Moon, Database, MessageSquareText, ShieldCheck } from 'lucide-react';
 import type {
   ActivityLogItem,
   ChatMessage,
@@ -354,35 +354,55 @@ export default function App() {
       {/* Main Content Shell */}
       <div
         className={`flex-1 flex flex-col min-w-0 transition-all duration-200 ${
-          sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-64'
+          sidebarCollapsed ? 'lg:pl-[74px]' : 'lg:pl-64'
         }`}
       >
         {/* Top Header */}
-        <header className="dm-glass sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-[var(--border-subtle)] px-4 sm:px-8">
+        <header className="dm-glass sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
-              className="dm-input rounded-lg p-2 lg:hidden cursor-pointer"
+              className="dm-btn-secondary rounded-xl p-2 lg:hidden cursor-pointer"
               aria-label="Open navigation"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <div className="flex items-center gap-2 text-sm truncate">
-              <span className="text-[var(--text-muted)] hidden sm:inline">DataMind AI</span>
-              <span className="text-[var(--text-muted)] hidden sm:inline">/</span>
+            <div className="flex items-center gap-2 text-sm min-w-0">
+              <span className="text-[var(--text-muted)] hidden sm:inline font-medium">DataMind AI</span>
+              <span className="text-[var(--border-strong)] hidden sm:inline">/</span>
               <span className="font-display font-semibold text-[var(--text-primary)] truncate">
                 {showUploadPanel ? 'Upload Dataset' : TAB_TITLES[activeTab]}
               </span>
+              {isModified && !showUploadPanel && (
+                <span className="hidden sm:inline-flex items-center rounded-full bg-emerald-500/12 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-500">
+                  Cleaned
+                </span>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {dataset && (
-              <span className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono text-xs text-[var(--text-secondary)] max-w-[200px] truncate">
-                <Database className="h-3 w-3 text-blue-500 shrink-0" />
-                <span className="truncate">{dataset.fileName}</span>
-              </span>
+              <div className="hidden md:inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/80 px-3 py-1.5 text-xs text-[var(--text-secondary)] max-w-[240px]">
+                <Database className="h-3.5 w-3.5 text-blue-500 shrink-0" />
+                <span className="truncate font-mono">{dataset.fileName}</span>
+                <span className="hidden xl:inline font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                  ({dataset.rows.length}×{dataset.columns.length})
+                </span>
+              </div>
+            )}
+
+            {dataset && activeTab !== 'chat' && !showUploadPanel && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('chat')}
+                className="dm-btn-secondary hidden sm:inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium cursor-pointer"
+                title="Open AI Data Analyst Chat"
+              >
+                <MessageSquareText className="h-3.5 w-3.5 text-blue-500" />
+                <span>Ask AI</span>
+              </button>
             )}
 
             <button
@@ -390,7 +410,7 @@ export default function App() {
               onClick={() =>
                 setSettings((s) => ({ ...s, theme: s.theme === 'dark' ? 'light' : 'dark' }))
               }
-              className="dm-input rounded-lg p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              className="dm-btn-secondary rounded-xl p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
               title="Toggle Light / Dark Theme"
               aria-label="Toggle Light / Dark Theme"
             >
@@ -404,17 +424,22 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowUploadPanel((v) => !v)}
-              className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-95 whitespace-nowrap shrink-0 cursor-pointer"
+              className="dm-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Upload className="h-3.5 w-3.5" />
-              <span>{showUploadPanel ? 'Back to Workspace' : 'Upload Dataset'}</span>
+              <span className="hidden xs:inline sm:inline">
+                {showUploadPanel ? 'Back to Workspace' : 'Upload Dataset'}
+              </span>
             </button>
           </div>
         </header>
 
         {/* Main Viewport */}
-        <main className="flex-1 px-4 py-6 sm:px-8 sm:py-8">
-          <div className="mx-auto max-w-[1360px]">
+        <main className="flex-1 flex flex-col px-4 py-6 sm:px-6 lg:px-8 sm:py-8">
+          <div
+            key={`${activeTab}-${showUploadPanel ? 'upload' : 'view'}`}
+            className="dm-page-enter mx-auto w-full max-w-[1380px] flex-1"
+          >
             {showUploadPanel ? (
               <UploadZone
                 onFileSelected={(file) => handleFileUpload(file)}
@@ -566,6 +591,59 @@ export default function App() {
               />
             )}
           </div>
+
+          {/* Clean SaaS Footer */}
+          <footer className="mx-auto mt-10 w-full max-w-[1380px] border-t border-[var(--border-subtle)] pt-5 pb-2">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-xs text-[var(--text-muted)]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-display font-semibold text-[var(--text-secondary)]">
+                  DataMind AI
+                </span>
+                <span>·</span>
+                <span>AI-Powered Data Science Studio</span>
+                <span className="hidden sm:inline">·</span>
+                <span className="hidden sm:inline-flex items-center gap-1 text-[11px]">
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+                  Server-side Gemini API &amp; ML engine
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4">
+                {dataset && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowUploadPanel(false);
+                      setActiveTab('reports');
+                    }}
+                    className="hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                  >
+                    Reports &amp; Exports
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowUploadPanel(false);
+                    setActiveTab('history');
+                  }}
+                  className="hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                >
+                  Chat History
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowUploadPanel(false);
+                    setActiveTab('settings');
+                  }}
+                  className="hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                >
+                  Settings &amp; Health
+                </button>
+              </div>
+            </div>
+          </footer>
         </main>
       </div>
     </div>

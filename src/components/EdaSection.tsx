@@ -104,7 +104,7 @@ export const EdaSection: React.FC<EdaSectionProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className="inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1">
             {(
               [
                 { id: 'summary', label: 'Summary & Distributions', icon: Microscope },
@@ -120,10 +120,10 @@ export const EdaSection: React.FC<EdaSectionProps> = ({
                   key={t.id}
                   type="button"
                   onClick={() => setEdaTab(t.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all cursor-pointer ${
                     edaTab === t.id
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
