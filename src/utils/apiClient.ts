@@ -10,6 +10,17 @@ export class ApiRequestError extends Error {
   }
 }
 
+function resolveApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const rawBase =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
+      : '';
+  const base = rawBase.trim().replace(/\/+$/, '');
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${base}${normalizedPath}`;
+}
+
 function logDevApiDebug(label: string, details: Record<string, unknown>): void {
   if (import.meta.env?.DEV) {
     console.error(`[DataMind API] ${label}`, details);
@@ -85,12 +96,13 @@ function extractErrorMessage(
 }
 
 export async function apiRequest<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const targetUrl = resolveApiUrl(url);
   let response: Response;
   try {
-    response = await fetch(url, options);
+    response = await fetch(targetUrl, options);
   } catch (networkErr) {
     logDevApiDebug('Network failure', {
-      url,
+      url: targetUrl,
       error: networkErr instanceof Error ? networkErr.message : String(networkErr),
     });
     throw new ApiRequestError(
@@ -181,12 +193,13 @@ export async function apiStreamRequest(
   options: RequestInit,
   onChunk: (chunk: string) => void
 ): Promise<string> {
+  const targetUrl = resolveApiUrl(url);
   let response: Response;
   try {
-    response = await fetch(url, options);
+    response = await fetch(targetUrl, options);
   } catch (networkErr) {
     logDevApiDebug('Stream network failure', {
-      url,
+      url: targetUrl,
       error: networkErr instanceof Error ? networkErr.message : String(networkErr),
     });
     throw new ApiRequestError(

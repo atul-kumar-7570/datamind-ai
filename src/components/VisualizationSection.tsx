@@ -64,11 +64,56 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({
   analysis,
   theme,
 }) => {
-  const numericCols = useMemo(
-    () => dataset.columns.filter((c) => c.type === 'number' || c.type === 'currency').map((c) => c.name),
-    [dataset.columns]
-  );
+  const numericCols = useMemo(() => {
+    const strict = dataset.columns
+      .filter((c) => c.type === 'number' || c.type === 'currency')
+      .map((c) => c.name);
+    // Also detect coercible numeric-string columns (e.g. noisy columns with N/A or '-')
+    const coercible = dataset.columns
+      .filter((c) => c.type !== 'number' && c.type !== 'currency' && c.type !== 'date' && c.type !== 'boolean')
+      .filter((c) => {
+        const nonEmpty = dataset.rows
+          .map((r) => r[c.name])
+          .filter((v) => v !== null && v !== undefined && String(v).trim() !== '');
+        if (nonEmpty.length < 2) return false;
+        const parsedCount = nonEmpty.filter((v) => parseNumericValue(v) !== null).length;
+        return parsedCount >= 2 && parsedCount / nonEmpty.length >= 0.4;
+      })
+      .map((c) => c.name);
+    return [...strict, ...coercible];
+  }, [dataset.columns, dataset.rows]);
+
   const allCols = useMemo(() => dataset.columns.map((c) => c.name), [dataset.columns]);
+
+  // Find the best pair of distinct numeric columns with overlapping non-null values
+  const bestScatterPair = useMemo(() => {
+    if (numericCols.length < 2) return null;
+
+    // Prefer strongest correlation pair if it has overlapping values
+    for (const pair of analysis.correlations.strongestPairs) {
+      if (pair.colA !== pair.colB && numericCols.includes(pair.colA) && numericCols.includes(pair.colB) && pair.pairCount >= 2) {
+        return { x: pair.colA, y: pair.colB, overlap: pair.pairCount };
+      }
+    }
+
+    let best: { x: string; y: string; overlap: number } | null = null;
+    for (let i = 0; i < numericCols.length; i++) {
+      for (let j = i + 1; j < numericCols.length; j++) {
+        const colA = numericCols[i];
+        const colB = numericCols[j];
+        let overlap = 0;
+        for (const row of dataset.rows) {
+          if (parseNumericValue(row[colA]) !== null && parseNumericValue(row[colB]) !== null) {
+            overlap++;
+          }
+        }
+        if (overlap > 0 && (!best || overlap > best.overlap)) {
+          best = { x: colA, y: colB, overlap };
+        }
+      }
+    }
+    return best;
+  }, [numericCols, analysis.correlations.strongestPairs, dataset.rows]);
 
   const defaultX = roles.categoryCol ?? roles.dateCol ?? allCols[0] ?? '';
   const defaultY = roles.salesCol ?? numericCols[0] ?? '';
@@ -87,8 +132,25 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({
 
   const chartContainerRef = useRef<HTMLDivElement>(null);
 
-  const effectiveX = allCols.includes(xCol) ? xCol : allCols[0] ?? '';
-  const effectiveY = numericCols.includes(yCol) ? yCol : numericCols[0] ?? '';
+  const effectiveX = useMemo(() => {
+    if (chartType === 'scatter' || chartType === 'histogram') {
+      if (numericCols.includes(xCol)) return xCol;
+      return bestScatterPair?.x ?? numericCols[0] ?? '';
+    }
+    return allCols.includes(xCol) ? xCol : allCols[0] ?? '';
+  }, [chartType, xCol, numericCols, allCols, bestScatterPair]);
+
+  const effectiveY = useMemo(() => {
+    if (chartType === 'scatter') {
+      if (numericCols.includes(yCol) && yCol !== effectiveX) return yCol;
+      if (bestScatterPair) {
+        if (bestScatterPair.x !== effectiveX) return bestScatterPair.x;
+        if (bestScatterPair.y !== effectiveX) return bestScatterPair.y;
+      }
+      return numericCols.find((c) => c !== effectiveX) ?? numericCols[0] ?? '';
+    }
+    return numericCols.includes(yCol) ? yCol : numericCols[0] ?? '';
+  }, [chartType, yCol, numericCols, effectiveX, bestScatterPair]);
 
   // Smart recommendations computed directly from dataset schema & Pearson correlations
   const recommendations = useMemo(() => {
@@ -192,18 +254,32 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({
     return list.slice(0, chartType === 'pie' ? 8 : 24);
   }, [dataset.rows, effectiveX, effectiveY, aggMode, chartType]);
 
-  const scatterData = useMemo(() => {
-    if (!effectiveX || !effectiveY) return [];
-    return dataset.rows
-      .map((row, idx) => {
-        const vx = parseNumericValue(row[effectiveX]);
-        const vy = parseNumericValue(row[effectiveY]);
-        if (vx === null || vy === null) return null;
-        return { x: vx, y: vy, rowNumber: idx + 1 };
-      })
-      .filter((pt): pt is { x: number; y: number; rowNumber: number } => pt !== null)
-      .slice(0, 500);
+  const scatterResult = useMemo(() => {
+    if (!effectiveX || !effectiveY) {
+      return { points: [] as Array<{ x: number; y: number; rowNumber: number }>, totalOverlap: 0, skippedRows: dataset.rows.length, xValidCount: 0, yValidCount: 0 };
+    }
+    let xValidCount = 0;
+    let yValidCount = 0;
+    const points: Array<{ x: number; y: number; rowNumber: number }> = [];
+    dataset.rows.forEach((row, idx) => {
+      const vx = parseNumericValue(row[effectiveX]);
+      const vy = parseNumericValue(row[effectiveY]);
+      if (vx !== null) xValidCount++;
+      if (vy !== null) yValidCount++;
+      if (vx !== null && vy !== null) {
+        points.push({ x: vx, y: vy, rowNumber: idx + 1 });
+      }
+    });
+    return {
+      points: points.slice(0, 500),
+      totalOverlap: points.length,
+      skippedRows: dataset.rows.length - points.length,
+      xValidCount,
+      yValidCount,
+    };
   }, [dataset.rows, effectiveX, effectiveY]);
+
+  const scatterData = scatterResult.points;
 
   const histogramData = useMemo(() => {
     const targetCol = numericCols.includes(effectiveX) ? effectiveX : effectiveY;
@@ -458,6 +534,14 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({
               onClick={() => {
                 setChartType(t.id);
                 setAiExplain(null);
+                if (t.id === 'scatter' && bestScatterPair) {
+                  if (!numericCols.includes(xCol)) setXCol(bestScatterPair.x);
+                  if (!numericCols.includes(yCol) || yCol === (numericCols.includes(xCol) ? xCol : bestScatterPair.x)) {
+                    setYCol(bestScatterPair.y);
+                  }
+                } else if (t.id === 'histogram' && !numericCols.includes(xCol) && numericCols[0]) {
+                  setXCol(numericCols[0]);
+                }
               }}
               className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                 chartType === t.id
@@ -619,22 +703,101 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({
           )}
 
           {chartType === 'scatter' && (
-            scatterData.length > 0 ? (
-              <div className="h-[360px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <ScatterChart margin={{ top: 10, right: 16, left: 8, bottom: 16 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
-                    <XAxis type="number" dataKey="x" name={effectiveX} stroke="var(--chart-axis)" fontSize={11} />
-                    <YAxis type="number" dataKey="y" name={effectiveY} stroke="var(--chart-axis)" fontSize={11} />
-                    <Tooltip contentStyle={tooltipStyle} cursor={{ strokeDasharray: '3 3' }} />
-                    <Scatter name={`${effectiveX} vs ${effectiveY}`} data={scatterData} fill="#8B5CF6" />
-                  </ScatterChart>
-                </ResponsiveContainer>
+            numericCols.length < 2 ? (
+              <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 p-8 text-center">
+                <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                  Scatter Plot Not Available for This Dataset
+                </p>
+                <p className="mx-auto mt-1.5 max-w-lg text-xs text-[var(--text-secondary)]">
+                  {numericCols.length === 1
+                    ? `Only 1 numeric column ("${numericCols[0]}") was detected. A scatter plot compares two numeric variables.`
+                    : 'No numeric columns were detected in this dataset.'}
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setChartType('bar')}
+                    className="dm-input rounded-lg px-3 py-1.5 text-xs font-medium hover:border-blue-500/50 cursor-pointer"
+                  >
+                    Switch to Bar Chart
+                  </button>
+                  {numericCols.length === 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setXCol(numericCols[0]);
+                        setChartType('histogram');
+                      }}
+                      className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500 cursor-pointer"
+                    >
+                      Plot {numericCols[0]} Histogram
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : scatterData.length > 0 ? (
+              <div>
+                {scatterResult.skippedRows > 0 && (
+                  <p className="mb-2 text-[11px] text-[var(--text-muted)] tabular-nums">
+                    Showing {scatterResult.totalOverlap} overlapping numeric pair(s) ({scatterResult.skippedRows} row(s) skipped due to missing or non-numeric values).
+                  </p>
+                )}
+                <div className="h-[360px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ScatterChart margin={{ top: 10, right: 20, left: 12, bottom: 24 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+                      <XAxis
+                        type="number"
+                        dataKey="x"
+                        name={effectiveX}
+                        stroke="var(--chart-axis)"
+                        fontSize={11}
+                        label={{ value: effectiveX, position: 'insideBottom', offset: -12, fill: 'var(--chart-axis)', fontSize: 11 }}
+                      />
+                      <YAxis
+                        type="number"
+                        dataKey="y"
+                        name={effectiveY}
+                        stroke="var(--chart-axis)"
+                        fontSize={11}
+                        label={{ value: effectiveY, angle: -90, position: 'insideLeft', fill: 'var(--chart-axis)', fontSize: 11 }}
+                      />
+                      <Tooltip contentStyle={tooltipStyle} cursor={{ strokeDasharray: '3 3' }} />
+                      <Scatter name={`${effectiveX} vs ${effectiveY}`} data={scatterData} fill="#8B5CF6" />
+                    </ScatterChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
             ) : (
-              <p className="py-16 text-center text-xs text-[var(--text-muted)]">
-                Scatter plot requires two numeric columns with overlapping non-null values.
-              </p>
+              <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 p-8 text-center">
+                <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                  No Overlapping Numeric Pairs Found Between &ldquo;{effectiveX}&rdquo; and &ldquo;{effectiveY}&rdquo;
+                </p>
+                <p className="mx-auto mt-1.5 max-w-lg text-xs text-[var(--text-secondary)] tabular-nums">
+                  &ldquo;{effectiveX}&rdquo; has {scatterResult.xValidCount} numeric value(s) and &ldquo;{effectiveY}&rdquo; has {scatterResult.yValidCount} numeric value(s), with 0 rows containing both simultaneously.
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {bestScatterPair && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setXCol(bestScatterPair.x);
+                        setYCol(bestScatterPair.y);
+                      }}
+                      className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500 cursor-pointer"
+                    >
+                      Use Overlapping Pair ({bestScatterPair.x} vs {bestScatterPair.y})
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setChartType('bar')}
+                    className="dm-input rounded-lg px-3 py-1.5 text-xs font-medium hover:border-blue-500/50 cursor-pointer"
+                  >
+                    Switch to Bar Chart
+                  </button>
+                </div>
+              </div>
             )
           )}
 
