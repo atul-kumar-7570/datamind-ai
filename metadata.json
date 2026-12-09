@@ -1,0 +1,6 @@
+{
+  "name": "Make Data Think – AI-Powered Data Intelligence Platform",
+  "description": "Convert raw business data into meaningful insights, detect unusual patterns, and predict future outcomes using statistical analysis and Google Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
