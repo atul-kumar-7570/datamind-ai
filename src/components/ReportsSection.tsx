@@ -19,6 +19,7 @@ import type {
   ParsedDataset,
 } from '../types/data';
 import { buildAiSummaryPayload } from '../utils/aiPayload';
+import { apiRequest } from '../utils/apiClient';
 import { generateBusinessPdfReport } from '../utils/pdfReport';
 import { exportAnalysisJson, exportDatasetCsv, exportDatasetExcel } from '../utils/exportUtils';
 import { formatNumber } from '../utils/formatters';
@@ -63,7 +64,7 @@ export const ReportsSection: React.FC<ReportsSectionProps> = ({
       if (!resolvedInsights) {
         try {
           const summary = buildAiSummaryPayload(dataset, roles, analysis, anomalies, forecast);
-          const response = await fetch('/api/insights', {
+          const data = await apiRequest<{ insights?: GeminiInsightsResponse }>('/api/insights', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -71,12 +72,11 @@ export const ReportsSection: React.FC<ReportsSectionProps> = ({
               summary,
             }),
           });
-          const data = await response.json();
-          if (response.ok && data.insights) {
-            resolvedInsights = data.insights as GeminiInsightsResponse;
+          if (data.insights) {
+            resolvedInsights = data.insights;
             onInsightsLoaded(resolvedInsights);
           } else {
-            insightsFetchErr = data.error || 'Gemini AI Insights unavailable.';
+            insightsFetchErr = 'Gemini AI Insights response was empty.';
           }
         } catch (err) {
           insightsFetchErr = err instanceof Error ? err.message : 'Unable to reach Gemini API.';

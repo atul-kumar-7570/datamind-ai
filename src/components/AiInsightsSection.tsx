@@ -23,6 +23,7 @@ import type {
   ParsedDataset,
 } from '../types/data';
 import { buildAiSummaryPayload } from '../utils/aiPayload';
+import { apiRequest, apiStreamRequest } from '../utils/apiClient';
 import { MarkdownContent } from './MarkdownContent';
 
 interface AiInsightsSectionProps {
@@ -102,7 +103,7 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
     setInsightsError(null);
     try {
       const summary = buildGroundedSummary();
-      const response = await fetch('/api/insights', {
+      const data = await apiRequest<{ insights?: GeminiInsightsResponse }>('/api/insights', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -110,11 +111,10 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
           summary,
         }),
       });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to generate insights from Gemini API.');
+      if (!data.insights) {
+        throw new Error('AI insights response did not include insights data.');
       }
-      onInsightsLoaded(data.insights as GeminiInsightsResponse);
+      onInsightsLoaded(data.insights);
       onLogActivity('ai_insights', 'Generated AI Executive Insights', `Analyzed ${dataset.fileName}`);
     } catch (err) {
       setInsightsError(err instanceof Error ? err.message : 'Unable to reach AI insights service.');
@@ -145,66 +145,25 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
         text: m.text,
       }));
 
-      const streamRes = await fetch('/api/ask-data/stream', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          datasetName: dataset.fileName,
-          question: userText,
-          summary,
-          history: historyPayload,
-        }),
-      });
-
-      const contentType = streamRes.headers.get('content-type') || '';
-      if (!streamRes.ok) {
-        const errData = await streamRes.json().catch(() => ({}));
-        throw new Error(errData.error || 'Failed to get an answer from Gemini API.');
-      }
-
-      let fullAnswer = '';
-      if (contentType.includes('text/event-stream') && streamRes.body) {
-        const reader = streamRes.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() ?? '';
-
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed.startsWith('data:')) continue;
-            const jsonStr = trimmed.slice(5).trim();
-            if (!jsonStr) continue;
-            const payload = JSON.parse(jsonStr) as {
-              chunk?: string;
-              done?: boolean;
-              error?: string;
-            };
-            if (payload.error) throw new Error(payload.error);
-            if (payload.chunk) {
-              fullAnswer += payload.chunk;
-              setStreamingText(fullAnswer);
-            }
-          }
-        }
-      } else {
-        const data = await streamRes.json();
-        fullAnswer = data.answer ?? '';
-      }
-
-      if (!fullAnswer.trim()) {
-        throw new Error('Gemini returned an empty response.');
-      }
+      const fullAnswer = await apiStreamRequest(
+        '/api/ask-data/stream',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            datasetName: dataset.fileName,
+            question: userText,
+            summary,
+            history: historyPayload,
+          }),
+        },
+        (partialText) => setStreamingText(partialText)
+      );
 
       const assistantMsg: ChatMessage = {
         id: `msg-${Date.now()}-a`,
         role: 'assistant',
-        text: fullAnswer.trim(),
+        text: fullAnswer,
         createdAt: new Date().toISOString(),
       };
       onUpdateThreadMessages(activeThread.id, [...nextWithUser, assistantMsg]);

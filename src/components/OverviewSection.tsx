@@ -21,6 +21,7 @@ import type {
 } from '../types/data';
 import { formatCurrency, formatNumber, formatPercent } from '../utils/formatters';
 import { buildAiSummaryPayload } from '../utils/aiPayload';
+import { apiRequest } from '../utils/apiClient';
 import { generateBusinessPdfReport } from '../utils/pdfReport';
 
 export type DashboardTab = 'overview' | 'analysis' | 'anomalies' | 'predictions' | 'insights';
@@ -60,7 +61,7 @@ export const OverviewSection: React.FC<OverviewSectionProps> = ({
       if (!resolvedInsights) {
         try {
           const summary = buildAiSummaryPayload(dataset, roles, analysis, anomalies, forecast);
-          const response = await fetch('/api/insights', {
+          const data = await apiRequest<{ insights?: GeminiInsightsResponse }>('/api/insights', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -68,12 +69,11 @@ export const OverviewSection: React.FC<OverviewSectionProps> = ({
               summary,
             }),
           });
-          const data = await response.json();
-          if (response.ok && data.insights) {
-            resolvedInsights = data.insights as GeminiInsightsResponse;
+          if (data.insights) {
+            resolvedInsights = data.insights;
             onInsightsLoaded(resolvedInsights);
           } else {
-            insightsFetchErr = data.error || 'Gemini AI Insights service unavailable.';
+            insightsFetchErr = 'Gemini AI Insights service returned no data.';
           }
         } catch (err) {
           insightsFetchErr =

@@ -28,30 +28,83 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
-function formatGeminiError(err: unknown): { status: number; message: string } {
+function formatGeminiError(err: unknown): { status: number; message: string; code: string } {
   const raw = err instanceof Error ? err.message : String(err);
   if (raw.includes('GEMINI_API_KEY is not configured')) {
     return {
       status: 503,
-      message: 'Google Gemini API key is not configured. Please verify GEMINI_API_KEY in Settings > Secrets.',
+      code: 'GEMINI_KEY_MISSING',
+      message: 'Google Gemini API key is not configured. Please set GEMINI_API_KEY in .env on the server.',
     };
   }
   if (raw.includes('PERMISSION_DENIED') || raw.includes('API_KEY_INVALID') || raw.includes('403') || raw.includes('400')) {
     return {
       status: 400,
-      message: 'Gemini API rejected the request or API key. Check your key in Settings > Secrets.',
+      code: 'GEMINI_AUTH_OR_BAD_REQUEST',
+      message: 'Gemini API rejected the request or API key. Check your GEMINI_API_KEY configuration.',
     };
   }
   if (raw.includes('RESOURCE_EXHAUSTED') || raw.includes('429')) {
     return {
       status: 429,
-      message: 'Gemini API quota exceeded. Please wait a moment or check your billing tier in Settings > Secrets.',
+      code: 'GEMINI_QUOTA_EXCEEDED',
+      message: 'Gemini API quota exceeded. Please wait a moment or check your billing tier.',
+    };
+  }
+  if (raw.includes('NOT_FOUND') || raw.includes('404')) {
+    return {
+      status: 502,
+      code: 'GEMINI_MODEL_UNAVAILABLE',
+      message: 'Configured Gemini model is unavailable or returned 404.',
+    };
+  }
+  if (raw.includes('fetch failed') || raw.includes('ECONNREFUSED') || raw.includes('ETIMEDOUT') || raw.includes('ENOTFOUND')) {
+    return {
+      status: 502,
+      code: 'GEMINI_NETWORK_ERROR',
+      message: 'Unable to reach Google Gemini servers. Check server network connectivity.',
+    };
+  }
+  if (err instanceof SyntaxError || raw.includes('Unexpected end of JSON input')) {
+    return {
+      status: 502,
+      code: 'AI_INVALID_JSON',
+      message: 'AI provider returned an incomplete or malformed JSON response. Please try again.',
     };
   }
   return {
     status: 500,
+    code: 'AI_INTERNAL_ERROR',
     message: raw || 'Unexpected error while generating AI insights.',
   };
+}
+
+function sendApiError(
+  res: Response,
+  status: number,
+  message: string,
+  code = 'API_ERROR',
+  debugErr?: unknown
+): void {
+  if (!isProduction) {
+    const detail = debugErr instanceof Error ? debugErr.message : '';
+    console.error(`[API Error] status=${status} code=${code} message="${message}"${detail ? ` detail="${detail}"` : ''}`);
+  }
+  if (res.headersSent) {
+    return;
+  }
+  res.status(status).json({
+    ok: false,
+    error: message,
+    code,
+    status,
+  });
+}
+
+function stripJsonCodeFence(text: string): string {
+  const trimmed = text.trim();
+  const fenceMatch = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
+  return fenceMatch ? fenceMatch[1].trim() : trimmed;
 }
 
 interface InsightsRequestBody {
@@ -89,6 +142,16 @@ async function startServer(): Promise<void> {
   const app = express();
   app.use(express.json({ limit: '10mb' }));
 
+  if (!isProduction) {
+    app.use('/api', (req, res, next) => {
+      const start = Date.now();
+      res.on('finish', () => {
+        console.log(`[API] ${req.method} ${req.originalUrl} -> ${res.statusCode} (${Date.now() - start}ms)`);
+      });
+      next();
+    });
+  }
+
   app.get('/api/health', (_req: Request, res: Response) => {
     const apiKey = process.env.GEMINI_API_KEY;
     const geminiConfigured = Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY');
@@ -104,7 +167,7 @@ async function startServer(): Promise<void> {
     try {
       const body = req.body as InsightsRequestBody;
       if (!body || !body.summary || typeof body.datasetName !== 'string') {
-        res.status(400).json({ error: 'Invalid request payload: datasetName and summary are required.' });
+        sendApiError(res, 400, 'Invalid request payload: datasetName and summary are required.', 'INVALID_PAYLOAD');
         return;
       }
 
@@ -179,17 +242,29 @@ async function startServer(): Promise<void> {
         },
       });
 
-      const rawText = (response.text ?? '').trim();
+      const rawText = stripJsonCodeFence(response.text ?? '');
       if (!rawText) {
-        res.status(502).json({ error: 'Gemini returned an empty response.' });
+        sendApiError(res, 502, 'Gemini returned an empty response.', 'AI_EMPTY_RESPONSE');
         return;
       }
 
-      const parsed = JSON.parse(rawText);
-      res.json({ insights: parsed });
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch (parseErr) {
+        sendApiError(
+          res,
+          502,
+          'AI provider returned incomplete or invalid JSON. Please try again.',
+          'AI_INVALID_JSON',
+          parseErr
+        );
+        return;
+      }
+      res.json({ ok: true, insights: parsed });
     } catch (err) {
       const formatted = formatGeminiError(err);
-      res.status(formatted.status).json({ error: formatted.message });
+      sendApiError(res, formatted.status, formatted.message, formatted.code, err);
     }
   });
 
@@ -197,13 +272,13 @@ async function startServer(): Promise<void> {
     try {
       const body = req.body as AskDataRequestBody;
       if (!body || !body.question || !body.summary || typeof body.datasetName !== 'string') {
-        res.status(400).json({ error: 'Invalid request: datasetName, question, and summary are required.' });
+        sendApiError(res, 400, 'Invalid request: datasetName, question, and summary are required.', 'INVALID_PAYLOAD');
         return;
       }
 
       const question = body.question.trim();
       if (!question || question.length > 1000) {
-        res.status(400).json({ error: 'Question must be between 1 and 1000 characters.' });
+        sendApiError(res, 400, 'Question must be between 1 and 1000 characters.', 'INVALID_QUESTION');
         return;
       }
 
@@ -234,14 +309,14 @@ async function startServer(): Promise<void> {
 
       const answer = (response.text ?? '').trim();
       if (!answer) {
-        res.status(502).json({ error: 'Gemini returned an empty answer.' });
+        sendApiError(res, 502, 'Gemini returned an empty answer.', 'AI_EMPTY_RESPONSE');
         return;
       }
 
-      res.json({ answer });
+      res.json({ ok: true, answer });
     } catch (err) {
       const formatted = formatGeminiError(err);
-      res.status(formatted.status).json({ error: formatted.message });
+      sendApiError(res, formatted.status, formatted.message, formatted.code, err);
     }
   });
 
@@ -249,13 +324,13 @@ async function startServer(): Promise<void> {
     try {
       const body = req.body as AskDataRequestBody;
       if (!body || !body.question || !body.summary || typeof body.datasetName !== 'string') {
-        res.status(400).json({ error: 'Invalid request: datasetName, question, and summary are required.' });
+        sendApiError(res, 400, 'Invalid request: datasetName, question, and summary are required.', 'INVALID_PAYLOAD');
         return;
       }
 
       const question = body.question.trim();
       if (!question || question.length > 1500) {
-        res.status(400).json({ error: 'Question must be between 1 and 1500 characters.' });
+        sendApiError(res, 400, 'Question must be between 1 and 1500 characters.', 'INVALID_QUESTION');
         return;
       }
 
@@ -271,11 +346,7 @@ async function startServer(): Promise<void> {
         JSON.stringify(body.summary, null, 2),
       ].join('\n');
 
-      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-cache, no-transform');
-      res.setHeader('Connection', 'keep-alive');
-      res.flushHeaders?.();
-
+      // Establish the Gemini stream BEFORE committing SSE headers so auth/config errors return JSON
       const stream = await ai.models.generateContentStream({
         model: 'gemini-4-hydrogen',
         contents: [
@@ -289,18 +360,29 @@ async function startServer(): Promise<void> {
         },
       });
 
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.flushHeaders?.();
+
+      let chunkCount = 0;
       for await (const chunk of stream) {
         const text = chunk.text ?? '';
         if (text) {
+          chunkCount++;
           res.write(`data: ${JSON.stringify({ chunk: text })}\n\n`);
         }
       }
-      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      if (chunkCount === 0) {
+        res.write(`data: ${JSON.stringify({ error: 'Gemini returned an empty response.' })}\n\n`);
+      } else {
+        res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      }
       res.end();
     } catch (err) {
       const formatted = formatGeminiError(err);
       if (!res.headersSent) {
-        res.status(formatted.status).json({ error: formatted.message });
+        sendApiError(res, formatted.status, formatted.message, formatted.code, err);
       } else {
         res.write(`data: ${JSON.stringify({ error: formatted.message })}\n\n`);
         res.end();
@@ -311,8 +393,8 @@ async function startServer(): Promise<void> {
   app.post('/api/chart-explain', async (req: Request, res: Response) => {
     try {
       const body = req.body as ChartExplainRequestBody;
-      if (!body || !body.datasetName || !body.chartType || !body.xCol) {
-        res.status(400).json({ error: 'datasetName, chartType, and xCol are required.' });
+      if (!body || !body.datasetName || !body.chartType || !body.xCol || !Array.isArray(body.sampleData)) {
+        sendApiError(res, 400, 'datasetName, chartType, xCol, and sampleData array are required.', 'INVALID_PAYLOAD');
         return;
       }
 
@@ -336,13 +418,13 @@ async function startServer(): Promise<void> {
 
       const explanation = (response.text ?? '').trim();
       if (!explanation) {
-        res.status(502).json({ error: 'Gemini returned an empty chart explanation.' });
+        sendApiError(res, 502, 'Gemini returned an empty chart explanation.', 'AI_EMPTY_RESPONSE');
         return;
       }
-      res.json({ explanation });
+      res.json({ ok: true, explanation });
     } catch (err) {
       const formatted = formatGeminiError(err);
-      res.status(formatted.status).json({ error: formatted.message });
+      sendApiError(res, formatted.status, formatted.message, formatted.code, err);
     }
   });
 
@@ -350,15 +432,34 @@ async function startServer(): Promise<void> {
     try {
       const body = req.body as MLTrainRequest;
       if (!body || !body.task || !body.algorithm || !Array.isArray(body.rows)) {
-        res.status(400).json({ error: 'Invalid ML training payload.' });
+        sendApiError(res, 400, 'Invalid ML training payload.', 'INVALID_ML_PAYLOAD');
         return;
       }
       const result = trainMLModel(body);
-      res.json({ result });
+      res.json({ ok: true, result });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to train machine learning model.';
-      res.status(400).json({ error: message });
+      sendApiError(res, 400, message, 'ML_TRAINING_ERROR', err);
     }
+  });
+
+  // Ensure unmatched /api/* routes always return structured JSON (never HTML or empty body)
+  app.use('/api', (_req: Request, res: Response) => {
+    sendApiError(res, 404, 'API endpoint not found.', 'NOT_FOUND');
+  });
+
+  // Catch Express JSON parser / payload-too-large / middleware errors as JSON
+  app.use('/api', (err: unknown, _req: Request, res: Response, _next: express.NextFunction) => {
+    const errObj = err as { status?: number; type?: string; message?: string };
+    if (errObj?.type === 'entity.too.large' || errObj?.status === 413) {
+      sendApiError(res, 413, 'Request payload exceeds the 10 MB server limit.', 'PAYLOAD_TOO_LARGE', err);
+      return;
+    }
+    if (err instanceof SyntaxError || errObj?.type === 'entity.parse.failed') {
+      sendApiError(res, 400, 'Request body contains invalid JSON.', 'INVALID_REQUEST_JSON', err);
+      return;
+    }
+    sendApiError(res, errObj?.status || 500, errObj?.message || 'Internal server error.', 'INTERNAL_ERROR', err);
   });
 
   if (!isProduction) {

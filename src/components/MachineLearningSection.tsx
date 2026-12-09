@@ -27,6 +27,7 @@ import type {
   ParsedDataset,
 } from '../types/data';
 import { formatNumber } from '../utils/formatters';
+import { apiRequest } from '../utils/apiClient';
 
 interface MachineLearningSectionProps {
   dataset: ParsedDataset;
@@ -138,7 +139,7 @@ export const MachineLearningSection: React.FC<MachineLearningSectionProps> = ({
     setIsTraining(true);
     setTrainError(null);
     try {
-      const res = await fetch('/api/ml/train', {
+      const data = await apiRequest<{ result?: MLTrainResult }>('/api/ml/train', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -156,13 +157,11 @@ export const MachineLearningSection: React.FC<MachineLearningSectionProps> = ({
           rows: dataset.rows.slice(0, 5000),
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Model training failed.');
+      if (!data.result) {
+        throw new Error('Backend did not return trained model metrics.');
       }
-      const trained = data.result as MLTrainResult;
-      onModelTrained(trained);
-      setActiveResultId(trained.id);
+      onModelTrained(data.result);
+      setActiveResultId(data.result.id);
     } catch (err) {
       setTrainError(err instanceof Error ? err.message : 'Unable to train model.');
     } finally {

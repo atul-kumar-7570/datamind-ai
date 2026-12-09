@@ -28,6 +28,7 @@ import { parseNumericValue } from '../utils/fileParser';
 import { formatNumber } from '../utils/formatters';
 import { downloadChartAsPng } from '../utils/exportUtils';
 import { buildAiSummaryPayload } from '../utils/aiPayload';
+import { apiRequest } from '../utils/apiClient';
 import { MarkdownContent } from './MarkdownContent';
 
 export type ChartKind =
@@ -287,7 +288,7 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({
                 ? analysis.correlations.strongestPairs
                 : aggregatedData;
 
-      const res = await fetch('/api/chart-explain', {
+      const data = await apiRequest<{ explanation?: string }>('/api/chart-explain', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -332,8 +333,9 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({
           ),
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to explain chart.');
+      if (!data.explanation) {
+        throw new Error('AI service returned an empty chart explanation.');
+      }
       setAiExplain(data.explanation);
     } catch (err) {
       setExplainError(err instanceof Error ? err.message : 'Unable to generate chart explanation.');

@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { CurrencyCode, WorkspaceSettings } from '../types/data';
+import { apiRequest } from '../utils/apiClient';
 
 interface SettingsSectionProps {
   settings: WorkspaceSettings;
@@ -36,9 +37,11 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   const runHealthCheck = async () => {
     setHealth({ checked: false, loading: true });
     try {
-      const res = await fetch('/api/health');
-      const data = await res.json();
-      if (!res.ok) throw new Error('Health endpoint returned an error.');
+      const data = await apiRequest<{
+        ok?: boolean;
+        geminiConfigured?: boolean;
+        mlEngine?: string;
+      }>('/api/health');
       setHealth({
         checked: true,
         loading: false,
