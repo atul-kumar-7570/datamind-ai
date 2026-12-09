@@ -1,6 +1,6 @@
 {
-  "name": "Make Data Think – AI-Powered Data Intelligence Platform",
-  "description": "Convert raw business data into meaningful insights, detect unusual patterns, and predict future outcomes using statistical analysis and Google Gemini.",
+  "name": "DataMind AI – AI-Powered Data Science & Intelligence Platform",
+  "description": "Modern AI Data Science SaaS platform for dataset profiling, EDA, interactive visualization, smart data cleaning, machine learning, and Google Gemini analytics.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

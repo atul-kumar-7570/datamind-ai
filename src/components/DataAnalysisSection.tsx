@@ -6,7 +6,7 @@ import type {
   DatasetAnalysis,
   ParsedDataset,
 } from '../types/data';
-import { formatCurrency, formatNumber } from '../utils/formatters';
+import { formatBytes, formatCurrency, formatNumber } from '../utils/formatters';
 import { parseNumericValue } from '../utils/fileParser';
 
 interface DataAnalysisSectionProps {
@@ -32,6 +32,7 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
   const pageSize = 25;
 
   const numericColumns = dataset.columns.filter((c) => c.type === 'number' || c.type === 'currency');
+  const categoricalColumns = dataset.columns.filter((c) => c.type === 'category');
   const dateColumns = dataset.columns.filter((c) => c.type === 'date' || c.type === 'text' || c.type === 'category');
   const categoryColumns = dataset.columns.filter((c) => c.type === 'category' || c.type === 'text');
 
@@ -103,14 +104,65 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Profiling Strip */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="dm-card p-5">
+          <p className="text-xs font-medium text-[var(--text-secondary)]">Dataset & Size</p>
+          <p className="mt-2 truncate font-mono text-sm font-semibold text-[var(--text-primary)]" title={dataset.fileName}>
+            {dataset.fileName}
+          </p>
+          <p className="mt-1 font-mono text-xs text-[var(--text-muted)] tabular-nums">
+            {formatBytes(dataset.fileSizeBytes)} · {dataset.fileType.toUpperCase()}
+          </p>
+        </div>
+
+        <div className="dm-card p-5">
+          <p className="text-xs font-medium text-[var(--text-secondary)]">Shape & Schema</p>
+          <p className="mt-2 font-mono text-xl font-bold text-[var(--text-primary)] tabular-nums">
+            {formatNumber(analysis.quality.totalRows, 0)} rows · {analysis.quality.totalColumns} cols
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
+            {numericColumns.length} numerical · {categoricalColumns.length} categorical
+          </p>
+        </div>
+
+        <div className="dm-card p-5">
+          <p className="text-xs font-medium text-[var(--text-secondary)]">Completeness</p>
+          <p className="mt-2 font-mono text-xl font-bold text-[var(--text-primary)] tabular-nums">
+            {(100 - analysis.quality.missingRatePct).toFixed(1)}%
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
+            {analysis.quality.totalMissingCells} missing across {analysis.quality.totalCells} cells
+          </p>
+        </div>
+
+        <div className="dm-card p-5">
+          <p className="text-xs font-medium text-[var(--text-secondary)]">Quality Indicator</p>
+          <p
+            className={`mt-2 font-mono text-xl font-bold tabular-nums ${
+              analysis.qualityScore >= 85
+                ? 'text-emerald-500'
+                : analysis.qualityScore >= 65
+                  ? 'text-amber-500'
+                  : 'text-red-500'
+            }`}
+          >
+            {analysis.qualityScore} / 100
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
+            {analysis.quality.duplicateRowCount} duplicate records detected
+          </p>
+        </div>
+      </div>
+
       {/* Column Role Mapper */}
-      <div className="rounded-xl border border-slate-800 bg-[#111827] p-6">
+      <div className="dm-card p-6">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 className="font-display text-base font-semibold text-slate-100">
+            <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
               Column Role Mapping
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
               Auto-detected from your headers and data types. Adjust any mapping below to recalculate totals and forecasts immediately.
             </p>
           </div>
@@ -118,11 +170,11 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-400">Date / Period</label>
+            <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">Date / Period</label>
             <select
               value={roles.dateCol ?? ''}
               onChange={(e) => onRolesChange({ ...roles, dateCol: e.target.value || null })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none"
+              className="dm-input w-full rounded-lg px-3 py-2 text-sm"
             >
               <option value="">None</option>
               {dateColumns.map((c) => (
@@ -134,11 +186,11 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-400">Sales / Revenue</label>
+            <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">Sales / Revenue</label>
             <select
               value={roles.salesCol ?? ''}
               onChange={(e) => onRolesChange({ ...roles, salesCol: e.target.value || null })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none"
+              className="dm-input w-full rounded-lg px-3 py-2 text-sm"
             >
               <option value="">None</option>
               {numericColumns.map((c) => (
@@ -150,11 +202,11 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-400">Expenses / Cost</label>
+            <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">Expenses / Cost</label>
             <select
               value={roles.expensesCol ?? ''}
               onChange={(e) => onRolesChange({ ...roles, expensesCol: e.target.value || null })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none"
+              className="dm-input w-full rounded-lg px-3 py-2 text-sm"
             >
               <option value="">None</option>
               {numericColumns.map((c) => (
@@ -166,13 +218,13 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-400">
+            <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
               Profit {roles.profitCol ? '' : '(Auto: Sales - Exp)'}
             </label>
             <select
               value={roles.profitCol ?? ''}
               onChange={(e) => onRolesChange({ ...roles, profitCol: e.target.value || null })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none"
+              className="dm-input w-full rounded-lg px-3 py-2 text-sm"
             >
               <option value="">Compute (Sales - Expenses)</option>
               {numericColumns.map((c) => (
@@ -184,11 +236,11 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-400">Category / Segment</label>
+            <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">Category / Segment</label>
             <select
               value={roles.categoryCol ?? ''}
               onChange={(e) => onRolesChange({ ...roles, categoryCol: e.target.value || null })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none"
+              className="dm-input w-full rounded-lg px-3 py-2 text-sm"
             >
               <option value="">None</option>
               {categoryColumns.map((c) => (
@@ -203,39 +255,47 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
 
       {/* Schema & Quality Audit */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="rounded-xl border border-slate-800 bg-[#111827] p-6 lg:col-span-7">
+        <div className="dm-card p-6 lg:col-span-7">
           <div className="mb-4 flex items-baseline justify-between">
-            <h2 className="font-display text-base font-semibold text-slate-100">
-              Detected Columns & Data Types
+            <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
+              Detected Columns & Sample Values
             </h2>
-            <span className="font-mono text-xs text-slate-400 tabular-nums">
+            <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
               {dataset.columns.length} columns
             </span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-800 text-xs font-medium text-slate-400">
+                <tr className="border-b border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)]">
                   <th className="py-2.5 pr-4">Column Name</th>
-                  <th className="py-2.5 pr-4">Inferred Type</th>
+                  <th className="py-2.5 pr-4">Type</th>
                   <th className="py-2.5 pr-4 text-right">Missing</th>
-                  <th className="py-2.5 text-right">Unique</th>
+                  <th className="py-2.5 pr-4 text-right">Unique</th>
+                  <th className="py-2.5">Samples</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70">
+              <tbody className="divide-y divide-[var(--border-subtle)]">
                 {dataset.columns.map((col) => (
-                  <tr key={col.name} className="hover:bg-slate-900/50">
-                    <td className="py-2.5 pr-4 font-medium text-slate-200">{col.name}</td>
-                    <td className="py-2.5 pr-4 font-mono text-xs text-blue-400">{col.type}</td>
+                  <tr key={col.name} className="hover:bg-[var(--bg-elevated)]/60">
+                    <td className="py-2.5 pr-4 font-medium text-[var(--text-primary)]">{col.name}</td>
+                    <td className="py-2.5 pr-4">
+                      <span className="rounded bg-blue-500/10 px-2 py-0.5 font-mono text-[11px] text-blue-500">
+                        {col.type}
+                      </span>
+                    </td>
                     <td
                       className={`py-2.5 pr-4 text-right font-mono text-xs tabular-nums ${
-                        col.missingCount > 0 ? 'text-amber-400' : 'text-slate-400'
+                        col.missingCount > 0 ? 'text-amber-500' : 'text-[var(--text-muted)]'
                       }`}
                     >
                       {col.missingCount}
                     </td>
-                    <td className="py-2.5 text-right font-mono text-xs text-slate-400 tabular-nums">
+                    <td className="py-2.5 pr-4 text-right font-mono text-xs text-[var(--text-secondary)] tabular-nums">
                       {col.uniqueCount}
+                    </td>
+                    <td className="py-2.5 max-w-[200px] truncate font-mono text-[11px] text-[var(--text-muted)]">
+                      {col.sampleValues.join(', ') || '—'}
                     </td>
                   </tr>
                 ))}
@@ -245,38 +305,38 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
         </div>
 
         {/* Data Quality Summary */}
-        <div className="rounded-xl border border-slate-800 bg-[#111827] p-6 lg:col-span-5">
-          <h2 className="font-display text-base font-semibold text-slate-100">
+        <div className="dm-card p-6 lg:col-span-5">
+          <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
             Data Quality & Integrity Audit
           </h2>
-          <p className="mt-0.5 text-xs text-slate-400">
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
             Missing cell checks and exact duplicate record detection
           </p>
 
-          <div className="mt-5 grid grid-cols-2 gap-4 border-b border-slate-800 pb-5">
+          <div className="mt-5 grid grid-cols-2 gap-4 border-b border-[var(--border-subtle)] pb-5">
             <div>
-              <p className="text-xs text-slate-400">Missing Values</p>
+              <p className="text-xs text-[var(--text-secondary)]">Missing Values</p>
               <p
                 className={`mt-1 font-mono text-xl font-semibold tabular-nums ${
-                  analysis.quality.totalMissingCells > 0 ? 'text-amber-400' : 'text-emerald-400'
+                  analysis.quality.totalMissingCells > 0 ? 'text-amber-500' : 'text-emerald-500'
                 }`}
               >
                 {analysis.quality.totalMissingCells}
               </p>
-              <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+              <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular-nums">
                 {analysis.quality.missingRatePct.toFixed(2)}% of {analysis.quality.totalCells} cells
               </p>
             </div>
             <div>
-              <p className="text-xs text-slate-400">Duplicate Records</p>
+              <p className="text-xs text-[var(--text-secondary)]">Duplicate Records</p>
               <p
                 className={`mt-1 font-mono text-xl font-semibold tabular-nums ${
-                  analysis.quality.duplicateRowCount > 0 ? 'text-amber-400' : 'text-emerald-400'
+                  analysis.quality.duplicateRowCount > 0 ? 'text-amber-500' : 'text-emerald-500'
                 }`}
               >
                 {analysis.quality.duplicateRowCount}
               </p>
-              <p className="mt-0.5 text-xs text-slate-500">
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                 {analysis.quality.duplicateRowCount > 0
                   ? `Rows: ${analysis.quality.duplicateRowNumbers.slice(0, 5).join(', ')}${
                       analysis.quality.duplicateRowNumbers.length > 5 ? '…' : ''
@@ -287,7 +347,7 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
           </div>
 
           <div className="mt-4">
-            <p className="text-xs font-medium text-slate-300">Columns with Missing Values</p>
+            <p className="text-xs font-medium text-[var(--text-primary)]">Columns with Missing Values</p>
             {analysis.quality.missingByColumn.some((m) => m.missingCount > 0) ? (
               <ul className="mt-2.5 space-y-2">
                 {analysis.quality.missingByColumn
@@ -295,17 +355,17 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
                   .map((m) => (
                     <li
                       key={m.column}
-                      className="flex items-center justify-between text-xs text-slate-300"
+                      className="flex items-center justify-between text-xs text-[var(--text-secondary)]"
                     >
                       <span>{m.column}</span>
-                      <span className="font-mono text-amber-400 tabular-nums">
+                      <span className="font-mono text-amber-500 tabular-nums">
                         {m.missingCount} ({m.missingPct.toFixed(1)}%)
                       </span>
                     </li>
                   ))}
               </ul>
             ) : (
-              <p className="mt-2 text-xs text-slate-400">
+              <p className="mt-2 text-xs text-[var(--text-muted)]">
                 No missing cells detected across any column.
               </p>
             )}
@@ -315,17 +375,17 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
 
       {/* Numeric Descriptive Statistics */}
       {analysis.numericStats.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-[#111827] p-6">
-          <h2 className="font-display text-base font-semibold text-slate-100">
+        <div className="dm-card p-6">
+          <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
             Descriptive Numeric Statistics
           </h2>
-          <p className="mt-0.5 mb-4 text-xs text-slate-400">
+          <p className="mt-0.5 mb-4 text-xs text-[var(--text-secondary)]">
             Distribution metrics calculated from non-null numeric records
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-800 text-xs font-medium text-slate-400">
+                <tr className="border-b border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)]">
                   <th className="py-2.5 pr-4">Column</th>
                   <th className="py-2.5 pr-4 text-right">Sum</th>
                   <th className="py-2.5 pr-4 text-right">Mean</th>
@@ -335,28 +395,28 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
                   <th className="py-2.5 text-right">Max</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70">
+              <tbody className="divide-y divide-[var(--border-subtle)]">
                 {analysis.numericStats.map((s) => {
                   const fmt = currencyColumnSet.has(s.column) ? formatCurrency : formatNumber;
                   return (
-                    <tr key={s.column} className="hover:bg-slate-900/50">
-                      <td className="py-2.5 pr-4 font-medium text-slate-200">{s.column}</td>
-                      <td className="py-2.5 pr-4 text-right font-mono text-xs text-slate-200 tabular-nums">
+                    <tr key={s.column} className="hover:bg-[var(--bg-elevated)]/60">
+                      <td className="py-2.5 pr-4 font-medium text-[var(--text-primary)]">{s.column}</td>
+                      <td className="py-2.5 pr-4 text-right font-mono text-xs text-[var(--text-primary)] tabular-nums">
                         {fmt(s.sum)}
                       </td>
-                      <td className="py-2.5 pr-4 text-right font-mono text-xs text-slate-300 tabular-nums">
+                      <td className="py-2.5 pr-4 text-right font-mono text-xs text-[var(--text-secondary)] tabular-nums">
                         {fmt(s.mean)}
                       </td>
-                      <td className="py-2.5 pr-4 text-right font-mono text-xs text-slate-300 tabular-nums">
+                      <td className="py-2.5 pr-4 text-right font-mono text-xs text-[var(--text-secondary)] tabular-nums">
                         {fmt(s.median)}
                       </td>
-                      <td className="py-2.5 pr-4 text-right font-mono text-xs text-slate-400 tabular-nums">
+                      <td className="py-2.5 pr-4 text-right font-mono text-xs text-[var(--text-muted)] tabular-nums">
                         {fmt(s.stdDev)}
                       </td>
-                      <td className="py-2.5 pr-4 text-right font-mono text-xs text-slate-400 tabular-nums">
+                      <td className="py-2.5 pr-4 text-right font-mono text-xs text-[var(--text-muted)] tabular-nums">
                         {fmt(s.min)}
                       </td>
-                      <td className="py-2.5 text-right font-mono text-xs text-slate-300 tabular-nums">
+                      <td className="py-2.5 text-right font-mono text-xs text-[var(--text-secondary)] tabular-nums">
                         {fmt(s.max)}
                       </td>
                     </tr>
@@ -369,13 +429,13 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
       )}
 
       {/* Full Interactive Dataset Table */}
-      <div className="rounded-xl border border-slate-800 bg-[#111827] p-6">
+      <div className="dm-card p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="font-display text-base font-semibold text-slate-100">
+            <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
               Dataset Table Explorer
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400 tabular-nums">
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)] tabular-nums">
               Showing {pagedRows.length} of {filteredRows.length} records
               {onlyFlagged ? ' (filtered to flagged rows)' : ''}
             </p>
@@ -383,7 +443,7 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
 
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative">
-              <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-slate-500" />
+              <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-[var(--text-muted)]" />
               <input
                 type="text"
                 value={searchQuery}
@@ -392,7 +452,7 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
                   setPage(1);
                 }}
                 placeholder="Search rows..."
-                className="w-56 rounded-lg border border-slate-700 bg-slate-900 py-1.5 pr-3 pl-9 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                className="dm-input w-56 rounded-lg py-1.5 pr-3 pl-9 text-sm placeholder:text-[var(--text-muted)]"
               />
             </div>
 
@@ -404,8 +464,8 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
               }}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 onlyFlagged
-                  ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
-                  : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-600'
+                  ? 'border-amber-500/60 bg-amber-500/15 text-amber-500'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <AlertTriangle className="h-3.5 w-3.5" />
@@ -414,10 +474,10 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-slate-800">
+        <div className="overflow-x-auto rounded-lg border border-[var(--border-subtle)]">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-800 bg-slate-950/60 text-xs font-medium text-slate-400">
+              <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-xs font-medium text-[var(--text-secondary)]">
                 <th className="px-3 py-2.5 font-mono">#</th>
                 {dataset.columns.map((col) => {
                   const isNumeric = col.type === 'number' || col.type === 'currency';
@@ -426,17 +486,17 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => toggleSort(col.name)}
-                        className="inline-flex items-center gap-1 hover:text-slate-200 whitespace-nowrap cursor-pointer"
+                        className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] whitespace-nowrap cursor-pointer"
                       >
                         <span>{col.name}</span>
-                        <ArrowUpDown className="h-3 w-3 text-slate-500" />
+                        <ArrowUpDown className="h-3 w-3 text-[var(--text-muted)]" />
                       </button>
                     </th>
                   );
                 })}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-[var(--border-subtle)]">
               {pagedRows.length > 0 ? (
                 pagedRows.map(({ rowNumber, row }) => {
                   const isFlagged = anomalies.flaggedRowSet.has(rowNumber);
@@ -445,14 +505,14 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
                       key={rowNumber}
                       className={
                         isFlagged
-                          ? 'bg-red-950/25 hover:bg-red-950/40'
-                          : 'hover:bg-slate-900/60'
+                          ? 'bg-red-500/8 hover:bg-red-500/12'
+                          : 'hover:bg-[var(--bg-elevated)]/60'
                       }
                     >
-                      <td className="px-3 py-2 font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                      <td className="px-3 py-2 font-mono text-xs text-[var(--text-muted)] tabular-nums whitespace-nowrap">
                         {rowNumber}
                         {isFlagged && (
-                          <span className="ml-1.5 text-amber-400" title="Flagged anomaly or quality issue">
+                          <span className="ml-1.5 text-amber-500" title="Flagged anomaly or quality issue">
                             !
                           </span>
                         )}
@@ -475,7 +535,7 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
                             key={col.name}
                             className={`px-3 py-2 whitespace-nowrap ${
                               isNumeric ? 'text-right font-mono text-xs tabular-nums' : 'text-xs'
-                            } ${isMissing ? 'italic text-amber-400/80' : 'text-slate-200'}`}
+                            } ${isMissing ? 'italic text-amber-500' : 'text-[var(--text-primary)]'}`}
                           >
                             {displayVal}
                           </td>
@@ -488,7 +548,7 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
                 <tr>
                   <td
                     colSpan={dataset.columns.length + 1}
-                    className="px-4 py-8 text-center text-sm text-slate-400"
+                    className="px-4 py-8 text-center text-sm text-[var(--text-muted)]"
                   >
                     No rows match your current filter.
                   </td>
@@ -500,7 +560,7 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
+          <div className="mt-4 flex items-center justify-between text-xs text-[var(--text-secondary)]">
             <span className="tabular-nums">
               Page {safePage} of {totalPages}
             </span>
@@ -509,7 +569,7 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
                 type="button"
                 disabled={safePage <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                className="dm-input rounded-md px-3 py-1.5 hover:border-blue-500/40 disabled:opacity-40 cursor-pointer"
               >
                 Previous
               </button>
@@ -517,7 +577,7 @@ export const DataAnalysisSection: React.FC<DataAnalysisSectionProps> = ({
                 type="button"
                 disabled={safePage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                className="dm-input rounded-md px-3 py-1.5 hover:border-blue-500/40 disabled:opacity-40 cursor-pointer"
               >
                 Next
               </button>

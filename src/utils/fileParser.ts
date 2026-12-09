@@ -193,9 +193,10 @@ function buildDatasetFromRows(
   meta: {
     fileName: string;
     fileSizeBytes: number;
-    fileType: 'csv' | 'xlsx' | 'xls' | 'sample';
+    fileType: 'csv' | 'xlsx' | 'xls' | 'json' | 'sample';
     sheetNames?: string[];
     activeSheet?: string;
+    uploadedAt?: string;
   }
 ): ParsedDataset {
   // Filter completely empty trailing rows
@@ -261,13 +262,47 @@ function buildDatasetFromRows(
     fileName: meta.fileName,
     fileSizeBytes: meta.fileSizeBytes,
     fileType: meta.fileType,
-    uploadedAt: new Date().toISOString(),
+    uploadedAt: meta.uploadedAt ?? new Date().toISOString(),
     columns,
     rows: normalizedRows,
     detectedRoles,
     sheetNames: meta.sheetNames,
     activeSheet: meta.activeSheet,
   };
+}
+
+export function rebuildDatasetSchema(
+  rows: RawRow[],
+  base: Pick<ParsedDataset, 'fileName' | 'fileSizeBytes' | 'fileType' | 'sheetNames' | 'activeSheet' | 'uploadedAt'>
+): ParsedDataset {
+  return buildDatasetFromRows(rows, {
+    fileName: base.fileName,
+    fileSizeBytes: base.fileSizeBytes,
+    fileType: base.fileType,
+    sheetNames: base.sheetNames,
+    activeSheet: base.activeSheet,
+    uploadedAt: base.uploadedAt,
+  });
+}
+
+function flattenJsonRecord(obj: Record<string, unknown>, prefix = ''): RawRow {
+  const out: RawRow = {};
+  for (const [key, val] of Object.entries(obj)) {
+    const cleanKey = prefix ? `${prefix}.${key}` : key;
+    if (val === null || val === undefined) {
+      out[cleanKey] = null;
+    } else if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+      out[cleanKey] = val;
+    } else if (Array.isArray(val)) {
+      out[cleanKey] = val.map((item) => (typeof item === 'object' ? JSON.stringify(item) : String(item))).join(', ');
+    } else if (typeof val === 'object') {
+      const nested = flattenJsonRecord(val as Record<string, unknown>, cleanKey);
+      Object.assign(out, nested);
+    } else {
+      out[cleanKey] = String(val);
+    }
+  }
+  return out;
 }
 
 export async function parseUploadedFile(file: File, preferredSheet?: string): Promise<ParsedDataset> {
@@ -282,10 +317,58 @@ export async function parseUploadedFile(file: File, preferredSheet?: string): Pr
   }
 
   const ext = file.name.split('.').pop()?.toLowerCase();
-  if (ext !== 'csv' && ext !== 'xlsx' && ext !== 'xls') {
+  if (ext !== 'csv' && ext !== 'xlsx' && ext !== 'xls' && ext !== 'json') {
     throw new Error(
-      `Unsupported file format ".${ext ?? 'unknown'}". Please upload a valid .csv, .xlsx, or .xls file.`
+      `Unsupported file format ".${ext ?? 'unknown'}". Please upload a valid .csv, .xlsx, .xls, or .json file.`
     );
+  }
+
+  if (ext === 'json') {
+    const text = await file.text();
+    if (!text.trim()) {
+      throw new Error('The JSON file is empty.');
+    }
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(text);
+    } catch {
+      throw new Error('Invalid JSON syntax. Please check the file formatting and try again.');
+    }
+
+    let records: unknown[] | null = null;
+    if (Array.isArray(parsedJson)) {
+      records = parsedJson;
+    } else if (parsedJson && typeof parsedJson === 'object') {
+      const obj = parsedJson as Record<string, unknown>;
+      for (const candidateKey of ['data', 'rows', 'records', 'items', 'results']) {
+        if (Array.isArray(obj[candidateKey])) {
+          records = obj[candidateKey] as unknown[];
+          break;
+        }
+      }
+      if (!records) {
+        const firstArray = Object.values(obj).find((v) => Array.isArray(v));
+        if (Array.isArray(firstArray)) records = firstArray;
+      }
+    }
+
+    if (!records || records.length === 0) {
+      throw new Error('JSON must contain a non-empty array of objects (or an object containing a data/rows array).');
+    }
+
+    const flatRows = records
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+      .map((item) => flattenJsonRecord(item));
+
+    if (flatRows.length === 0) {
+      throw new Error('No valid JSON objects were found inside the uploaded array.');
+    }
+
+    return buildDatasetFromRows(flatRows, {
+      fileName: file.name,
+      fileSizeBytes: file.size,
+      fileType: 'json',
+    });
   }
 
   if (ext === 'csv') {
@@ -370,16 +453,72 @@ const SAMPLE_RETAIL_CSV = `Date,Region,Category,Orders,Sales,Expenses,Profit,Pay
 2026-05-18,Asia Pacific,Enterprise Licenses,118,29600,11400,18200,Settled
 2026-05-25,North America,Cloud Subscriptions,184,26900,9500,17400,Settled`;
 
-export function loadSampleDataset(): ParsedDataset {
-  const parsed = Papa.parse<RawRow>(SAMPLE_RETAIL_CSV, {
+const SAMPLE_CHURN_CSV = `AccountID,PlanTier,Region,TenureMonths,MonthlySpend,SupportTickets,WeeklyActiveHours,PaymentFailures,Churned
+ACC-101,Enterprise,North America,36,48000,1,24.5,0,No
+ACC-102,Starter,Europe,3,4500,6,3.2,2,Yes
+ACC-103,Growth,Asia Pacific,18,16500,2,14.8,0,No
+ACC-104,Starter,North America,2,4200,7,2.1,3,Yes
+ACC-105,Enterprise,Europe,42,52000,0,28.4,0,No
+ACC-106,Growth,North America,8,15000,5,6.4,1,Yes
+ACC-107,Growth,Europe,24,18200,1,18.9,0,No
+ACC-108,Starter,Asia Pacific,5,4800,4,5.0,1,Yes
+ACC-109,Enterprise,North America,31,46500,1,22.0,0,No
+ACC-110,Growth,Asia Pacific,15,17100,2,15.5,0,No
+ACC-111,Starter,Europe,4,4300,6,3.8,2,Yes
+ACC-112,Enterprise,Asia Pacific,29,49800,1,26.1,0,No
+ACC-113,Growth,North America,6,14800,5,7.1,2,Yes
+ACC-114,Starter,North America,14,5200,1,12.2,0,No
+ACC-115,Enterprise,Europe,48,55000,0,30.2,0,No
+ACC-116,Growth,Europe,9,15600,4,8.0,1,Yes
+ACC-117,Starter,Asia Pacific,1,3900,8,1.5,3,Yes
+ACC-118,Growth,North America,27,19400,1,20.3,0,No
+ACC-119,Enterprise,North America,38,51200,1,25.7,0,No
+ACC-120,Starter,Europe,11,5100,2,10.8,0,No
+ACC-121,Growth,Asia Pacific,7,14900,5,6.9,2,Yes
+ACC-122,Enterprise,Europe,34,47500,1,23.6,0,No
+ACC-123,Starter,North America,3,4400,6,2.9,2,Yes
+ACC-124,Growth,Europe,21,17800,1,17.4,0,No`;
+
+const SAMPLE_HOUSING_CSV = `PropertyID,CityZone,AreaSqFt,Bedrooms,Bathrooms,PropertyAgeYrs,DistanceCenterKm,Valuation
+PROP-01,Metro Core,1450,3,2,4,2.1,9850000
+PROP-02,Suburban East,1120,2,2,9,11.5,5600000
+PROP-03,Tech Corridor,1820,3,3,2,5.8,12400000
+PROP-04,Outer Ring,980,2,1,15,19.2,4150000
+PROP-05,Metro Core,2100,4,3,3,1.8,14900000
+PROP-06,Tech Corridor,1640,3,2,5,6.4,10800000
+PROP-07,Suburban East,1300,3,2,11,12.8,6400000
+PROP-08,Outer Ring,890,2,1,18,22.0,3650000
+PROP-09,Metro Core,1720,3,3,6,2.9,11900000
+PROP-10,Tech Corridor,2250,4,4,1,4.9,16200000
+PROP-11,Suburban East,1420,3,2,7,10.2,7250000
+PROP-12,Outer Ring,1050,2,2,12,17.5,4700000
+PROP-13,Metro Core,1580,3,2,5,2.4,10750000
+PROP-14,Tech Corridor,1950,4,3,3,5.2,13600000
+PROP-15,Suburban East,1180,2,2,10,13.1,5900000
+PROP-16,Outer Ring,940,2,1,16,20.4,3900000
+PROP-17,Metro Core,2380,4,4,2,1.5,17400000
+PROP-18,Tech Corridor,1510,3,2,6,7.1,9900000
+PROP-19,Suburban East,1360,3,2,8,11.0,6950000
+PROP-20,Outer Ring,1100,2,2,14,16.8,4950000`;
+
+export type SampleDatasetId = 'retail' | 'churn' | 'housing';
+
+export function loadSampleDataset(sampleId: SampleDatasetId = 'retail'): ParsedDataset {
+  const map: Record<SampleDatasetId, { csv: string; fileName: string }> = {
+    retail: { csv: SAMPLE_RETAIL_CSV, fileName: 'sample_b2b_operations_2026.csv' },
+    churn: { csv: SAMPLE_CHURN_CSV, fileName: 'sample_saas_customer_churn.csv' },
+    housing: { csv: SAMPLE_HOUSING_CSV, fileName: 'sample_property_valuation.csv' },
+  };
+  const chosen = map[sampleId] ?? map.retail;
+  const parsed = Papa.parse<RawRow>(chosen.csv, {
     header: true,
     skipEmptyLines: true,
     transformHeader: (h) => h.trim(),
   });
 
   return buildDatasetFromRows(parsed.data, {
-    fileName: 'sample_b2b_operations_2026.csv',
-    fileSizeBytes: SAMPLE_RETAIL_CSV.length,
+    fileName: chosen.fileName,
+    fileSizeBytes: chosen.csv.length,
     fileType: 'sample',
   });
 }

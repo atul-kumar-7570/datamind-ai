@@ -22,7 +22,7 @@ export type RawRow = Record<string, string | number | boolean | null>;
 export interface ParsedDataset {
   fileName: string;
   fileSizeBytes: number;
-  fileType: 'csv' | 'xlsx' | 'xls' | 'sample';
+  fileType: 'csv' | 'xlsx' | 'xls' | 'json' | 'sample';
   uploadedAt: string;
   columns: ColumnSchema[];
   rows: RawRow[];
@@ -75,6 +75,19 @@ export interface DataQualityReport {
   rowsWithMissingValues: number[];
 }
 
+export interface CorrelationPair {
+  colA: string;
+  colB: string;
+  r: number;
+  pairCount: number;
+}
+
+export interface CorrelationMatrix {
+  columns: string[];
+  matrix: number[][];
+  strongestPairs: CorrelationPair[];
+}
+
 export interface DatasetAnalysis {
   totals: {
     hasSales: boolean;
@@ -90,7 +103,9 @@ export interface DatasetAnalysis {
     salesGrowthPct: number | null;
   };
   quality: DataQualityReport;
+  qualityScore: number;
   numericStats: NumericColumnStats[];
+  correlations: CorrelationMatrix;
   timeSeries: TimeSeriesPoint[];
   granularity: 'day' | 'week' | 'month' | 'sequence';
   categoryBreakdown: CategoryBreakdownItem[];
@@ -168,4 +183,191 @@ export interface GeminiInsightsResponse {
   anomalyInterpretation: string;
   forecastInterpretation: string;
   recommendedActions: GeminiAction[];
+}
+
+export type WorkspaceTab =
+  | 'dashboard'
+  | 'explorer'
+  | 'visualization'
+  | 'eda'
+  | 'cleaning'
+  | 'ml'
+  | 'chat'
+  | 'reports'
+  | 'history'
+  | 'settings';
+
+export type ThemeMode = 'dark' | 'light';
+export type CurrencyCode = 'INR' | 'USD' | 'EUR';
+
+export interface WorkspaceSettings {
+  theme: ThemeMode;
+  currency: CurrencyCode;
+  thresholdSigma: number;
+  defaultTestSplit: number;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  createdAt: string;
+}
+
+export interface ChatThread {
+  id: string;
+  title: string;
+  datasetName: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: ChatMessage[];
+}
+
+export interface ActivityLogItem {
+  id: string;
+  type: 'upload' | 'clean' | 'ml' | 'ai_chat' | 'ai_insights' | 'export';
+  title: string;
+  detail: string;
+  timestamp: string;
+}
+
+export interface RecentDatasetEntry {
+  id: string;
+  fileName: string;
+  fileType: ParsedDataset['fileType'];
+  fileSizeBytes: number;
+  rowCount: number;
+  columnCount: number;
+  loadedAt: string;
+  qualityScore: number;
+}
+
+export type MissingValueStrategy =
+  | 'drop_rows'
+  | 'fill_mean'
+  | 'fill_median'
+  | 'fill_mode'
+  | 'fill_zero'
+  | 'fill_custom';
+
+export type TargetCastType = 'number' | 'text' | 'date' | 'boolean';
+
+export type CleaningOperation =
+  | {
+      kind: 'remove_duplicates';
+    }
+  | {
+      kind: 'handle_missing';
+      column: string;
+      strategy: MissingValueStrategy;
+      customValue?: string;
+    }
+  | {
+      kind: 'convert_type';
+      column: string;
+      targetType: TargetCastType;
+    };
+
+export interface CleaningSuggestion {
+  id: string;
+  title: string;
+  description: string;
+  severity: 'high' | 'medium' | 'low';
+  operation: CleaningOperation;
+}
+
+export interface CleaningPreviewResult {
+  nextDataset: ParsedDataset;
+  rowsBefore: number;
+  rowsAfter: number;
+  rowsRemoved: number;
+  cellsModified: number;
+  summary: string;
+  sampleChanges: Array<{
+    rowNumber: number;
+    column: string;
+    before: string;
+    after: string;
+  }>;
+}
+
+export type MLTaskType = 'regression' | 'classification' | 'clustering';
+
+export type MLAlgorithmId =
+  | 'linear_regression'
+  | 'ridge_regression'
+  | 'knn_regressor'
+  | 'logistic_regression'
+  | 'gaussian_nb'
+  | 'knn_classifier'
+  | 'kmeans';
+
+export interface MLTrainRequest {
+  datasetName: string;
+  task: MLTaskType;
+  algorithm: MLAlgorithmId;
+  features: string[];
+  target?: string;
+  testSize: number;
+  hyperparams?: {
+    k?: number;
+    alpha?: number;
+    clusters?: number;
+  };
+  rows: RawRow[];
+}
+
+export interface MLFeatureWeight {
+  feature: string;
+  weight: number;
+  absWeight: number;
+}
+
+export interface MLTrainResult {
+  id: string;
+  trainedAt: string;
+  datasetName: string;
+  task: MLTaskType;
+  algorithm: MLAlgorithmId;
+  algorithmLabel: string;
+  features: string[];
+  target?: string;
+  totalSamplesUsed: number;
+  droppedRows: number;
+  trainSamples: number;
+  testSamples: number;
+  metrics: {
+    r2?: number;
+    rmse?: number;
+    mae?: number;
+    accuracy?: number;
+    precision?: number;
+    recall?: number;
+    f1?: number;
+    inertia?: number;
+    silhouetteScore?: number;
+  };
+  actualVsPredicted?: Array<{
+    index: number;
+    actual: number;
+    predicted: number;
+  }>;
+  confusionMatrix?: {
+    labels: string[];
+    matrix: number[][];
+  };
+  clusters?: Array<{
+    cluster: number;
+    count: number;
+    centroid: Record<string, number>;
+  }>;
+  clusterPoints?: Array<{
+    x: number;
+    y: number;
+    cluster: number;
+    xLabel: string;
+    yLabel: string;
+  }>;
+  featureWeights?: MLFeatureWeight[];
+  notes: string[];
 }

@@ -6,13 +6,52 @@
     --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     --font-body: "DM Sans", system-ui, -apple-system, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+    --bg-app: #f6f8fc;
+    --bg-sidebar: #ffffff;
+    --bg-surface: #ffffff;
+    --bg-elevated: #f1f5f9;
+    --bg-glass: rgba(255, 255, 255, 0.78);
+    --border-subtle: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --chart-grid: #e2e8f0;
+    --chart-axis: #64748b;
+    --tooltip-bg: #ffffff;
+    --tooltip-border: #cbd5e1;
+    --tooltip-text: #0f172a;
+    --scroll-track: #f1f5f9;
+    --scroll-thumb: #cbd5e1;
+  }
+
+  html.dark {
+    --bg-app: #060913;
+    --bg-sidebar: #0a0f1d;
+    --bg-surface: #0e1526;
+    --bg-elevated: #141d33;
+    --bg-glass: rgba(14, 21, 38, 0.76);
+    --border-subtle: #1e293b;
+    --border-strong: #334155;
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+    --text-muted: #64748b;
+    --chart-grid: #1e293b;
+    --chart-axis: #64748b;
+    --tooltip-bg: #0f172a;
+    --tooltip-border: #334155;
+    --tooltip-text: #f1f5f9;
+    --scroll-track: #060913;
+    --scroll-thumb: #1e293b;
   }
 
   body {
     font-family: var(--font-body);
-    background-color: #0b0f19;
-    color: #f1f5f9;
+    background-color: var(--bg-app);
+    color: var(--text-primary);
     letter-spacing: 0.01em;
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -28,21 +67,45 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle custom dark scrollbar */
+.dm-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.875rem;
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.dm-glass {
+  background-color: var(--bg-glass);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
+}
+
+.dm-input {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.dm-input:focus {
+  border-color: #3b82f6;
+  outline: none;
+}
+
+/* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b0f19;
+  background: var(--scroll-track);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: var(--scroll-thumb);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #475569;
 }

@@ -6,9 +6,10 @@ import type {
   DatasetAnalysis,
   ForecastResult,
   GeminiInsightsResponse,
+  MLTrainResult,
   ParsedDataset,
 } from '../types/data';
-import { formatCurrency, formatNumber, formatPercent } from './formatters';
+import { formatCurrency, formatNumber, formatPercent, getActiveCurrency } from './formatters';
 import {
   renderCategoryChartImage,
   renderForecastChartImage,
@@ -76,10 +77,11 @@ export interface PdfReportInput {
   forecast: ForecastResult;
   insights: GeminiInsightsResponse | null;
   insightsError?: string | null;
+  mlResults?: MLTrainResult[];
 }
 
 export async function generateBusinessPdfReport(input: PdfReportInput): Promise<void> {
-  const { dataset, roles, analysis, anomalies, forecast, insights, insightsError } = input;
+  const { dataset, roles, analysis, anomalies, forecast, insights, insightsError, mlResults } = input;
   const { totals, quality } = analysis;
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -146,12 +148,12 @@ export async function generateBusinessPdfReport(input: PdfReportInput): Promise<
   doc.setFont(fontFamily, 'bold');
   doc.setFontSize(17);
   doc.setTextColor(248, 250, 252);
-  doc.text('Make Data Think', marginX, 13.5);
+  doc.text('DataMind AI', marginX, 13.5);
 
   doc.setFont(fontFamily, 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(148, 163, 184);
-  doc.text('AI-Powered Data Intelligence & Business Analytics Report', marginX, 19.5);
+  doc.text('AI-Powered Data Science & Intelligence Report', marginX, 19.5);
 
   doc.setFontSize(8.2);
   doc.setTextColor(226, 232, 240);
@@ -732,11 +734,46 @@ export async function generateBusinessPdfReport(input: PdfReportInput): Promise<
     doc.setFontSize(8.8);
     doc.setTextColor(100, 116, 139);
     const note = insightsError
-      ? `Gemini AI Insights could not be included (${insightsError}). Generate insights in the AI Insights tab once resolved.`
-      : 'Gemini AI Insights have not been generated for this dataset yet. Open the AI Insights tab to generate AI recommendations.';
+      ? `Gemini AI Insights could not be included (${insightsError}). Generate insights in AI Data Chat once resolved.`
+      : 'Gemini AI Insights have not been generated for this dataset yet. Open AI Data Chat to generate AI recommendations.';
     const noteLines = doc.splitTextToSize(note, contentWidth);
     doc.text(noteLines, marginX, y);
     y += noteLines.length * 4.5 + 4;
+  }
+
+  // --- Machine Learning Lab Results (if trained) ---
+  if (mlResults && mlResults.length > 0) {
+    drawSectionTitle(
+      'Machine Learning Lab Results',
+      `${mlResults.length} model(s) trained and evaluated on ${dataset.fileName}`
+    );
+    autoTable(doc, {
+      startY: y,
+      margin: { left: marginX, right: marginX, top: topPageMargin, bottom: bottomPageMargin },
+      showHead: 'everyPage',
+      rowPageBreak: 'avoid',
+      head: [['Task', 'Algorithm', 'Target', 'Features', 'Split (Tr/Te)', 'Key Metrics']],
+      body: mlResults.map((m) => {
+        const metricStr =
+          m.task === 'regression'
+            ? `R²: ${m.metrics.r2 ?? '—'} | RMSE: ${m.metrics.rmse ?? '—'} | MAE: ${m.metrics.mae ?? '—'}`
+            : m.task === 'classification'
+              ? `Acc: ${((m.metrics.accuracy ?? 0) * 100).toFixed(1)}% | F1: ${((m.metrics.f1 ?? 0) * 100).toFixed(1)}%`
+              : `Silhouette: ${m.metrics.silhouetteScore ?? '—'} | Inertia: ${m.metrics.inertia ?? '—'}`;
+        return [
+          m.task.toUpperCase(),
+          m.algorithmLabel,
+          m.target ?? '(unsupervised)',
+          m.features.join(', '),
+          `${m.trainSamples} / ${m.testSamples}`,
+          metricStr,
+        ];
+      }),
+      styles: { font: fontFamily, fontSize: 7.5, cellPadding: 2.2, textColor: [30, 41, 59] },
+      headStyles: { font: fontFamily, fontStyle: 'bold', fillColor: [37, 99, 235], textColor: [255, 255, 255] },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+    });
+    y = getLastTableY() + 6;
   }
 
   // --- Running Header (Pages 2..N) & Clean Footer (All Pages) ---
@@ -748,7 +785,7 @@ export async function generateBusinessPdfReport(input: PdfReportInput): Promise<
       doc.setFont(fontFamily, 'bold');
       doc.setFontSize(8);
       doc.setTextColor(71, 85, 105);
-      doc.text('Make Data Think — Intelligence Report', marginX, 11);
+      doc.text('DataMind AI — Intelligence Report', marginX, 11);
 
       doc.setFont(fontFamily, 'normal');
       doc.setTextColor(100, 116, 139);
@@ -767,7 +804,7 @@ export async function generateBusinessPdfReport(input: PdfReportInput): Promise<
     doc.setFontSize(7.5);
     doc.setTextColor(100, 116, 139);
     doc.text(
-      `Generated ${generatedAt} · Currency: INR (₹)`,
+      `Generated ${generatedAt} · Currency: ${getActiveCurrency()}`,
       marginX,
       pageHeight - 8.5
     );
@@ -781,5 +818,5 @@ export async function generateBusinessPdfReport(input: PdfReportInput): Promise<
 
   const baseName = dataset.fileName.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_');
   const dateSlug = new Date().toISOString().slice(0, 10);
-  doc.save(`MakeDataThink_Report_${baseName}_${dateSlug}.pdf`);
+  doc.save(`DataMind_AI_Report_${baseName}_${dateSlug}.pdf`);
 }

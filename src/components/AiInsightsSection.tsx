@@ -1,11 +1,25 @@
-import React, { useState } from 'react';
-import { Sparkles, Send, AlertCircle, RefreshCw } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Sparkles,
+  Send,
+  AlertCircle,
+  RefreshCw,
+  Copy,
+  Check,
+  RotateCcw,
+  Plus,
+  Bot,
+  User,
+} from 'lucide-react';
 import type {
   AnomalySummary,
+  ChatMessage,
+  ChatThread,
   ColumnRoles,
   DatasetAnalysis,
   ForecastResult,
   GeminiInsightsResponse,
+  MLTrainResult,
   ParsedDataset,
 } from '../types/data';
 import { buildAiSummaryPayload } from '../utils/aiPayload';
@@ -17,14 +31,27 @@ interface AiInsightsSectionProps {
   analysis: DatasetAnalysis;
   anomalies: AnomalySummary;
   forecast: ForecastResult;
+  mlResults: MLTrainResult[];
   insights: GeminiInsightsResponse | null;
   onInsightsLoaded: (data: GeminiInsightsResponse) => void;
+  activeThread: ChatThread;
+  onUpdateThreadMessages: (threadId: string, messages: ChatMessage[], titleHint?: string) => void;
+  onNewThread: () => void;
+  onLogActivity: (type: 'ai_chat' | 'ai_insights', title: string, detail: string) => void;
 }
 
-interface ChatMessage {
-  role: 'user' | 'assistant';
-  text: string;
-}
+const SUGGESTED_PROMPTS = [
+  'Analyze my dataset.',
+  'Find important patterns in my data.',
+  'Explain the correlation between different columns.',
+  'Identify missing values and data quality issues.',
+  'Find unusual values and potential outliers.',
+  'Generate a visualization recommendation for this dataset.',
+  'Explain the trends in simple language.',
+  'Suggest suitable machine learning algorithms.',
+  'Summarize the most important findings.',
+  'Help me understand this dataset as a beginner.',
+];
 
 export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
   dataset,
@@ -32,22 +59,49 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
   analysis,
   anomalies,
   forecast,
+  mlResults,
   insights,
   onInsightsLoaded,
+  activeThread,
+  onUpdateThreadMessages,
+  onNewThread,
+  onLogActivity,
 }) => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [insightsError, setInsightsError] = useState<string | null>(null);
 
   const [question, setQuestion] = useState('');
-  const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
   const [isAsking, setIsAsking] = useState(false);
+  const [streamingText, setStreamingText] = useState<string>('');
   const [askError, setAskError] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [activeThread.messages.length, streamingText]);
+
+  const buildGroundedSummary = () => {
+    const base = buildAiSummaryPayload(dataset, roles, analysis, anomalies, forecast);
+    const datasetMl = mlResults.filter((m) => m.datasetName === dataset.fileName);
+    if (datasetMl.length > 0) {
+      base.trainedModels = datasetMl.map((m) => ({
+        task: m.task,
+        algorithm: m.algorithmLabel,
+        target: m.target,
+        features: m.features,
+        metrics: m.metrics,
+      }));
+    }
+    return base;
+  };
 
   const handleGenerateInsights = async () => {
     setIsGenerating(true);
     setInsightsError(null);
     try {
-      const summary = buildAiSummaryPayload(dataset, roles, analysis, anomalies, forecast);
+      const summary = buildGroundedSummary();
       const response = await fetch('/api/insights', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -61,6 +115,7 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
         throw new Error(data.error || 'Failed to generate insights from Gemini API.');
       }
       onInsightsLoaded(data.insights as GeminiInsightsResponse);
+      onLogActivity('ai_insights', 'Generated AI Executive Insights', `Analyzed ${dataset.fileName}`);
     } catch (err) {
       setInsightsError(err instanceof Error ? err.message : 'Unable to reach AI insights service.');
     } finally {
@@ -68,294 +123,415 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
     }
   };
 
-  const handleAskSubmit = async (qText?: string) => {
-    const trimmed = (qText ?? question).trim();
-    if (!trimmed || isAsking) return;
-
+  const runChatRequest = async (userText: string, baseMessages: ChatMessage[]) => {
     setAskError(null);
-    const updatedHistory: ChatMessage[] = [...chatHistory, { role: 'user', text: trimmed }];
-    setChatHistory(updatedHistory);
-    if (!qText) setQuestion('');
     setIsAsking(true);
+    setStreamingText('');
+
+    const userMsg: ChatMessage = {
+      id: `msg-${Date.now()}-u`,
+      role: 'user',
+      text: userText,
+      createdAt: new Date().toISOString(),
+    };
+    const nextWithUser = [...baseMessages, userMsg];
+    const titleHint = baseMessages.length === 0 ? userText.slice(0, 48) : undefined;
+    onUpdateThreadMessages(activeThread.id, nextWithUser, titleHint);
 
     try {
-      const summary = buildAiSummaryPayload(dataset, roles, analysis, anomalies, forecast);
-      const response = await fetch('/api/ask-data', {
+      const summary = buildGroundedSummary();
+      const historyPayload = baseMessages.slice(-8).map((m) => ({
+        role: m.role,
+        text: m.text,
+      }));
+
+      const streamRes = await fetch('/api/ask-data/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           datasetName: dataset.fileName,
-          question: trimmed,
+          question: userText,
           summary,
-          history: chatHistory,
+          history: historyPayload,
         }),
       });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to get an answer from Gemini API.');
+
+      const contentType = streamRes.headers.get('content-type') || '';
+      if (!streamRes.ok) {
+        const errData = await streamRes.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to get an answer from Gemini API.');
       }
-      setChatHistory([...updatedHistory, { role: 'assistant', text: data.answer }]);
+
+      let fullAnswer = '';
+      if (contentType.includes('text/event-stream') && streamRes.body) {
+        const reader = streamRes.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() ?? '';
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('data:')) continue;
+            const jsonStr = trimmed.slice(5).trim();
+            if (!jsonStr) continue;
+            const payload = JSON.parse(jsonStr) as {
+              chunk?: string;
+              done?: boolean;
+              error?: string;
+            };
+            if (payload.error) throw new Error(payload.error);
+            if (payload.chunk) {
+              fullAnswer += payload.chunk;
+              setStreamingText(fullAnswer);
+            }
+          }
+        }
+      } else {
+        const data = await streamRes.json();
+        fullAnswer = data.answer ?? '';
+      }
+
+      if (!fullAnswer.trim()) {
+        throw new Error('Gemini returned an empty response.');
+      }
+
+      const assistantMsg: ChatMessage = {
+        id: `msg-${Date.now()}-a`,
+        role: 'assistant',
+        text: fullAnswer.trim(),
+        createdAt: new Date().toISOString(),
+      };
+      onUpdateThreadMessages(activeThread.id, [...nextWithUser, assistantMsg]);
+      onLogActivity('ai_chat', 'AI Data Analyst Query', userText.slice(0, 72));
     } catch (err) {
       setAskError(err instanceof Error ? err.message : 'Unable to answer question.');
     } finally {
+      setStreamingText('');
       setIsAsking(false);
     }
   };
 
-  const starterQuestions = [
-    'Which category is driving the highest profit margin?',
-    'What caused the largest flagged anomaly in this dataset?',
-    'What should we prioritize first to improve net profit?',
-  ];
+  const handleAskSubmit = async (promptOverride?: string) => {
+    const trimmed = (promptOverride ?? question).trim();
+    if (!trimmed || isAsking) return;
+    if (!promptOverride) setQuestion('');
+    await runChatRequest(trimmed, activeThread.messages);
+  };
+
+  const handleRegenerateLast = async () => {
+    if (isAsking || activeThread.messages.length === 0) return;
+    const msgs = [...activeThread.messages];
+    if (msgs[msgs.length - 1].role === 'assistant') {
+      msgs.pop();
+    }
+    const lastUser = msgs[msgs.length - 1];
+    if (!lastUser || lastUser.role !== 'user') return;
+    const prior = msgs.slice(0, -1);
+    await runChatRequest(lastUser.text, prior);
+  };
+
+  const handleCopyMessage = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 1600);
+    } catch {
+      // ignore
+    }
+  };
 
   return (
     <div className="space-y-6">
-      {/* Header & Trigger */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-[#111827] p-6">
-        <div>
-          <h2 className="font-display text-base font-semibold text-slate-100">
-            Google Gemini Intelligence & Action Plan
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-400">
-            Analyzes your calculated totals, quality audit, flagged anomalies, and regression forecast using Gemini.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          disabled={isGenerating}
-          onClick={handleGenerateInsights}
-          className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-95 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          {isGenerating ? (
-            <RefreshCw className="h-4 w-4 animate-spin" />
-          ) : (
-            <Sparkles className="h-4 w-4" />
-          )}
-          <span>
-            {isGenerating
-              ? 'Generating Insights...'
-              : insights
-                ? 'Regenerate AI Insights'
-                : 'Generate AI Insights'}
-          </span>
-        </button>
-      </div>
-
-      {insightsError && (
-        <div
-          role="alert"
-          className="flex items-start gap-3 rounded-xl border border-red-500/40 bg-red-950/40 p-4 text-sm text-red-200"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
-          <div>
-            <p className="font-medium text-red-100">AI Insights Error</p>
-            <p className="mt-0.5 text-red-300">{insightsError}</p>
-          </div>
-        </div>
-      )}
-
-      {isGenerating && !insights && (
-        <div className="space-y-4 rounded-xl border border-slate-800 bg-[#111827] p-6">
-          <div className="h-5 w-48 animate-pulse rounded bg-slate-800" />
-          <div className="h-4 w-full animate-pulse rounded bg-slate-800/80" />
-          <div className="h-4 w-5/6 animate-pulse rounded bg-slate-800/80" />
-          <div className="grid grid-cols-1 gap-4 pt-4 md:grid-cols-2">
-            <div className="h-24 animate-pulse rounded-lg bg-slate-800/60" />
-            <div className="h-24 animate-pulse rounded-lg bg-slate-800/60" />
-          </div>
-        </div>
-      )}
-
-      {!insights && !isGenerating && !insightsError && (
-        <div className="rounded-xl border border-slate-800 bg-[#111827] p-8 text-center">
-          <Sparkles className="mx-auto h-7 w-7 text-purple-400" />
-          <h3 className="mt-3 font-display text-base font-semibold text-slate-100">
-            Ready to interpret {dataset.fileName}
-          </h3>
-          <p className="mx-auto mt-1.5 max-w-xl text-sm text-slate-400">
-            Click &ldquo;Generate AI Insights&rdquo; above to receive a structured executive briefing, anomaly diagnosis, and practical recommendations grounded strictly in your computed data.
-          </p>
-        </div>
-      )}
-
-      {insights && (
-        <div className="space-y-6">
-          {/* Executive Summary */}
-          <div className="rounded-xl border border-slate-800 bg-[#111827] p-6">
-            <h3 className="font-display text-sm font-semibold text-blue-400">Executive Summary</h3>
-            <MarkdownContent
-              content={insights.executiveSummary}
-              className="mt-2 text-base text-slate-100"
-            />
-
-            <div className="mt-5 grid grid-cols-1 gap-6 border-t border-slate-800 pt-5 md:grid-cols-2">
-              <div>
-                <h4 className="text-xs font-semibold text-slate-300">Anomaly Diagnosis</h4>
-                <MarkdownContent
-                  content={insights.anomalyInterpretation}
-                  className="mt-1.5 text-slate-400"
-                />
-              </div>
-              <div>
-                <h4 className="text-xs font-semibold text-slate-300">Forecast Outlook</h4>
-                <MarkdownContent
-                  content={insights.forecastInterpretation}
-                  className="mt-1.5 text-slate-400"
-                />
-              </div>
+      {/* Conversational AI Data Analyst Chat */}
+      <div className="dm-card flex flex-col overflow-hidden">
+        {/* Chat Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-6 py-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white">
+              <Bot className="h-4 w-4" />
+            </div>
+            <div>
+              <h1 className="font-display text-base font-semibold text-[var(--text-primary)]">
+                AI Data Analyst Chat
+              </h1>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Context: <span className="font-mono text-[var(--text-primary)]">{dataset.fileName}</span> · Streaming Gemini analyst grounded in computed stats
+              </p>
             </div>
           </div>
 
-          {/* Key Findings & Practical Actions */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <div className="rounded-xl border border-slate-800 bg-[#111827] p-6">
-              <h3 className="font-display text-base font-semibold text-slate-100">Key Findings</h3>
-              <div className="mt-4 divide-y divide-slate-800">
-                {insights.keyFindings.map((finding, idx) => {
-                  const impactColor =
-                    finding.impact === 'positive'
-                      ? 'text-emerald-400'
-                      : finding.impact === 'critical'
-                        ? 'text-red-400'
-                        : finding.impact === 'warning'
-                          ? 'text-amber-400'
-                          : 'text-blue-400';
-                  return (
-                    <div key={idx} className="py-3.5 first:pt-0 last:pb-0">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <MarkdownContent
-                          content={finding.title}
-                          className="font-medium text-slate-100"
-                        />
-                        <span className={`font-mono text-xs capitalize shrink-0 ${impactColor}`}>
-                          {finding.impact}
-                        </span>
-                      </div>
-                      <MarkdownContent
-                        content={finding.detail}
-                        className="mt-1 text-slate-400"
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-slate-800 bg-[#111827] p-6">
-              <h3 className="font-display text-base font-semibold text-slate-100">
-                Recommended Actions
-              </h3>
-              <div className="mt-4 divide-y divide-slate-800">
-                {insights.recommendedActions.map((item, idx) => {
-                  const prioLower = item.priority.toLowerCase();
-                  const prioColor =
-                    prioLower === 'high'
-                      ? 'text-red-400'
-                      : prioLower === 'medium'
-                        ? 'text-amber-400'
-                        : 'text-blue-400';
-                  return (
-                    <div key={idx} className="py-3.5 first:pt-0 last:pb-0">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <MarkdownContent
-                          content={item.action}
-                          className="font-medium text-slate-100"
-                        />
-                        <span className={`font-mono text-xs shrink-0 ${prioColor}`}>
-                          {item.priority} Priority
-                        </span>
-                      </div>
-                      <MarkdownContent
-                        content={item.rationale}
-                        className="mt-1 text-slate-400"
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Ask Your Data Interactive Panel */}
-      <div className="rounded-xl border border-slate-800 bg-[#111827] p-6">
-        <h3 className="font-display text-base font-semibold text-slate-100">
-          Ask Questions About This Dataset
-        </h3>
-        <p className="mt-0.5 text-xs text-slate-400">
-          Answers are grounded strictly in the computed statistics, anomalies, and trends of {dataset.fileName}.
-        </p>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          {starterQuestions.map((sq) => (
+          <div className="flex items-center gap-2">
+            {activeThread.messages.some((m) => m.role === 'assistant') && (
+              <button
+                type="button"
+                disabled={isAsking}
+                onClick={handleRegenerateLast}
+                className="dm-input inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium hover:border-blue-500/40 disabled:opacity-40 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Regenerate</span>
+              </button>
+            )}
             <button
-              key={sq}
               type="button"
               disabled={isAsking}
-              onClick={() => handleAskSubmit(sq)}
-              className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-300 transition-colors hover:border-slate-600 hover:text-slate-100 disabled:opacity-50 cursor-pointer"
+              onClick={onNewThread}
+              className="dm-input inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium hover:border-blue-500/40 disabled:opacity-40 cursor-pointer"
             >
-              {sq}
+              <Plus className="h-3.5 w-3.5" />
+              <span>New Conversation</span>
             </button>
-          ))}
+          </div>
         </div>
 
-        {chatHistory.length > 0 && (
-          <div className="mt-5 space-y-4 border-t border-slate-800 pt-4">
-            {chatHistory.map((msg, idx) => (
-              <div
-                key={idx}
-                className={`rounded-lg p-4 text-sm leading-relaxed ${
-                  msg.role === 'user'
-                    ? 'border border-blue-500/30 bg-blue-950/20 text-slate-100'
-                    : 'border border-slate-800 bg-slate-950/60 text-slate-200'
-                }`}
+        {/* Suggested Data Science Prompts */}
+        <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 px-6 py-3">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Suggested Analyst Prompts
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {SUGGESTED_PROMPTS.map((sq) => (
+              <button
+                key={sq}
+                type="button"
+                disabled={isAsking}
+                onClick={() => handleAskSubmit(sq)}
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--text-secondary)] transition-colors hover:border-blue-500/50 hover:text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
               >
-                <p className="mb-1.5 font-mono text-xs text-slate-400">
-                  {msg.role === 'user' ? 'You' : 'Gemini Analyst'}
-                </p>
-                {msg.role === 'assistant' ? (
-                  <MarkdownContent content={msg.text} />
-                ) : (
-                  <p className="whitespace-pre-line">{msg.text}</p>
-                )}
-              </div>
+                {sq}
+              </button>
             ))}
           </div>
-        )}
+        </div>
 
-        {askError && (
-          <div className="mt-4 flex items-center gap-2 text-xs text-red-400">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{askError}</span>
+        {/* Messages Thread */}
+        <div className="max-h-[520px] min-h-[260px] overflow-y-auto px-6 py-5 space-y-4">
+          {activeThread.messages.length === 0 && !streamingText && (
+            <div className="flex flex-col items-center justify-center py-10 text-center">
+              <Sparkles className="h-8 w-8 text-blue-500" />
+              <p className="mt-3 font-display text-sm font-semibold text-[var(--text-primary)]">
+                Ask anything about {dataset.fileName}
+              </p>
+              <p className="mt-1 max-w-lg text-xs text-[var(--text-secondary)]">
+                Choose a prompt above or ask your own question about correlations, data quality, outliers, visualizations, or suitable ML algorithms.
+              </p>
+            </div>
+          )}
+
+          {activeThread.messages.map((msg) => (
+            <div
+              key={msg.id}
+              className={`rounded-xl p-4 ${
+                msg.role === 'user'
+                  ? 'ml-auto max-w-3xl border border-blue-500/30 bg-blue-600/10'
+                  : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70'
+              }`}
+            >
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium text-[var(--text-muted)]">
+                  {msg.role === 'user' ? (
+                    <>
+                      <User className="h-3 w-3 text-blue-500" />
+                      <span>You</span>
+                    </>
+                  ) : (
+                    <>
+                      <Bot className="h-3 w-3 text-indigo-500" />
+                      <span>DataMind AI Analyst</span>
+                    </>
+                  )}
+                </span>
+
+                {msg.role === 'assistant' && (
+                  <button
+                    type="button"
+                    onClick={() => handleCopyMessage(msg.id, msg.text)}
+                    className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] cursor-pointer"
+                    title="Copy response"
+                  >
+                    {copiedId === msg.id ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-500" />
+                        <span className="text-emerald-500">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+
+              {msg.role === 'assistant' ? (
+                <MarkdownContent content={msg.text} />
+              ) : (
+                <p className="whitespace-pre-line text-sm text-[var(--text-primary)]">{msg.text}</p>
+              )}
+            </div>
+          ))}
+
+          {/* Live Streaming / Typing Bubble */}
+          {isAsking && (
+            <div className="rounded-xl border border-blue-500/30 bg-[var(--bg-elevated)]/70 p-4">
+              <div className="mb-2 flex items-center gap-2 font-mono text-[11px] text-blue-500">
+                <RefreshCw className="h-3 w-3 animate-spin" />
+                <span>{streamingText ? 'DataMind AI is streaming...' : 'Analyzing dataset context...'}</span>
+              </div>
+              {streamingText ? (
+                <MarkdownContent content={streamingText} />
+              ) : (
+                <div className="flex items-center gap-1.5 py-2">
+                  <span className="h-2 w-2 animate-bounce rounded-full bg-blue-500 [animation-delay:-0.3s]" />
+                  <span className="h-2 w-2 animate-bounce rounded-full bg-indigo-500 [animation-delay:-0.15s]" />
+                  <span className="h-2 w-2 animate-bounce rounded-full bg-violet-500" />
+                </div>
+              )}
+            </div>
+          )}
+
+          <div ref={chatEndRef} />
+        </div>
+
+        {/* Error & Composer */}
+        <div className="border-t border-[var(--border-subtle)] p-4">
+          {askError && (
+            <div className="mb-3 flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{askError}</span>
+            </div>
+          )}
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAskSubmit();
+            }}
+            className="flex gap-2"
+          >
+            <input
+              type="text"
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              placeholder="Ask about patterns, correlations, anomalies, charts, or ML algorithms..."
+              className="dm-input flex-1 rounded-xl px-4 py-2.5 text-sm placeholder:text-[var(--text-muted)]"
+            />
+            <button
+              type="submit"
+              disabled={isAsking || !question.trim()}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Send className="h-4 w-4" />
+              <span>{isAsking ? 'Streaming...' : 'Send'}</span>
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {/* Structured Executive AI Insights Card */}
+      <div className="dm-card p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
+              Structured Executive AI Briefing
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              Generates a JSON-schema structured report (Executive Summary, Key Findings, and Recommended Actions) for {dataset.fileName}.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={isGenerating}
+            onClick={handleGenerateInsights}
+            className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 py-2 text-xs font-semibold text-blue-500 hover:bg-blue-500/20 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {isGenerating ? (
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" />
+            )}
+            <span>
+              {isGenerating
+                ? 'Generating Briefing...'
+                : insights
+                  ? 'Regenerate Briefing'
+                  : 'Generate Executive Briefing'}
+            </span>
+          </button>
+        </div>
+
+        {insightsError && (
+          <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-400">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{insightsError}</span>
           </div>
         )}
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleAskSubmit();
-          }}
-          className="mt-4 flex gap-2"
-        >
-          <input
-            type="text"
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder="Ask a follow-up question about sales, expenses, or anomalies..."
-            className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={isAsking || !question.trim()}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Send className="h-4 w-4" />
-            <span>{isAsking ? 'Thinking...' : 'Ask'}</span>
-          </button>
-        </form>
+        {insights && (
+          <div className="mt-5 space-y-5 border-t border-[var(--border-subtle)] pt-5">
+            <div>
+              <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-blue-500">
+                Executive Summary
+              </h3>
+              <MarkdownContent content={insights.executiveSummary} className="mt-1.5" />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4">
+                <h4 className="text-xs font-semibold text-[var(--text-primary)]">Anomaly Diagnosis</h4>
+                <MarkdownContent content={insights.anomalyInterpretation} className="mt-1.5 text-xs" />
+              </div>
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4">
+                <h4 className="text-xs font-semibold text-[var(--text-primary)]">Forecast Outlook</h4>
+                <MarkdownContent content={insights.forecastInterpretation} className="mt-1.5 text-xs" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <div>
+                <h4 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Key Findings
+                </h4>
+                <div className="space-y-3">
+                  {insights.keyFindings.map((f, idx) => (
+                    <div key={idx} className="rounded-lg border border-[var(--border-subtle)] p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[var(--text-primary)]">{f.title}</span>
+                        <span className="font-mono text-[10px] uppercase text-blue-500">{f.impact}</span>
+                      </div>
+                      <MarkdownContent content={f.detail} className="mt-1 text-xs" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <h4 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Recommended Actions
+                </h4>
+                <div className="space-y-3">
+                  {insights.recommendedActions.map((a, idx) => (
+                    <div key={idx} className="rounded-lg border border-[var(--border-subtle)] p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[var(--text-primary)]">{a.action}</span>
+                        <span className="font-mono text-[10px] uppercase text-amber-500">{a.priority}</span>
+                      </div>
+                      <MarkdownContent content={a.rationale} className="mt-1 text-xs" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

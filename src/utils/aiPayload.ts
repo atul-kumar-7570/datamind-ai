@@ -44,11 +44,13 @@ export function buildAiSummaryPayload(
       salesGrowthFirstToLastPeriodPct: analysis.totals.salesGrowthPct,
     },
     dataQuality: {
+      qualityScore: analysis.qualityScore,
       totalMissingCells: analysis.quality.totalMissingCells,
       missingRatePct: Number(analysis.quality.missingRatePct.toFixed(2)),
       duplicateRowCount: analysis.quality.duplicateRowCount,
       columnsWithMissingValues: analysis.quality.missingByColumn.filter((m) => m.missingCount > 0),
     },
+    topCorrelations: analysis.correlations.strongestPairs.slice(0, 8),
     numericStatistics: analysis.numericStats.map((s) => ({
       column: s.column,
       mean: Number(s.mean.toFixed(2)),

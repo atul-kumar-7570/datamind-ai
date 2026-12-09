@@ -1,6 +1,8 @@
 import type {
   CategoryBreakdownItem,
   ColumnRoles,
+  CorrelationMatrix,
+  CorrelationPair,
   DataQualityReport,
   DatasetAnalysis,
   NumericColumnStats,
@@ -98,7 +100,19 @@ export function analyzeDataset(dataset: ParsedDataset, roles: ColumnRoles): Data
     rowsWithMissingValues,
   };
 
-  // 2. Numeric column statistics
+  const qualityScore = Math.max(
+    0,
+    Math.min(
+      100,
+      Math.round(
+        100 -
+          quality.missingRatePct * 1.4 -
+          (totalRows > 0 ? (quality.duplicateRowCount / totalRows) * 40 : 0)
+      )
+    )
+  );
+
+  // 2. Numeric column statistics & Pearson correlations
   const numericCols = columns.filter((c) => c.type === 'number' || c.type === 'currency');
   const numericStats: NumericColumnStats[] = numericCols.map((col) => {
     const vals: number[] = [];
@@ -309,6 +323,54 @@ export function analyzeDataset(dataset: ParsedDataset, roles: ColumnRoles): Data
     .sort((a, b) => (hasSales ? b.sales - a.sales : b.count - a.count))
     .slice(0, 12);
 
+  const corrCols = numericCols.slice(0, 14).map((c) => c.name);
+  const corrMatrix: number[][] = corrCols.map(() => corrCols.map(() => 0));
+  const strongestPairs: CorrelationPair[] = [];
+
+  for (let i = 0; i < corrCols.length; i++) {
+    corrMatrix[i][i] = 1;
+    for (let j = i + 1; j < corrCols.length; j++) {
+      const colA = corrCols[i];
+      const colB = corrCols[j];
+      const xs: number[] = [];
+      const ys: number[] = [];
+      for (const row of rows) {
+        const vx = parseNumericValue(row[colA]);
+        const vy = parseNumericValue(row[colB]);
+        if (vx !== null && vy !== null) {
+          xs.push(vx);
+          ys.push(vy);
+        }
+      }
+      let r = 0;
+      if (xs.length >= 3) {
+        const mx = xs.reduce((a, b) => a + b, 0) / xs.length;
+        const my = ys.reduce((a, b) => a + b, 0) / ys.length;
+        let num = 0;
+        let dx2 = 0;
+        let dy2 = 0;
+        for (let k = 0; k < xs.length; k++) {
+          const dx = xs[k] - mx;
+          const dy = ys[k] - my;
+          num += dx * dy;
+          dx2 += dx * dx;
+          dy2 += dy * dy;
+        }
+        const denom = Math.sqrt(dx2 * dy2);
+        r = denom > 0 ? Number((num / denom).toFixed(4)) : 0;
+      }
+      corrMatrix[i][j] = r;
+      corrMatrix[j][i] = r;
+      strongestPairs.push({ colA, colB, r, pairCount: xs.length });
+    }
+  }
+  strongestPairs.sort((a, b) => Math.abs(b.r) - Math.abs(a.r));
+  const correlations: CorrelationMatrix = {
+    columns: corrCols,
+    matrix: corrMatrix,
+    strongestPairs: strongestPairs.slice(0, 12),
+  };
+
   return {
     totals: {
       hasSales,
@@ -324,7 +386,9 @@ export function analyzeDataset(dataset: ParsedDataset, roles: ColumnRoles): Data
       salesGrowthPct,
     },
     quality,
+    qualityScore,
     numericStats,
+    correlations,
     timeSeries,
     granularity,
     categoryBreakdown,
