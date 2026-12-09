@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Upload, Menu, Sun, Moon, Database, MessageSquareText, ShieldCheck } from 'lucide-react';
+import { MotionConfig } from 'motion/react';
+import { Upload, Menu, Sun, Moon, Database, MessageSquareText, ShieldCheck, Search } from 'lucide-react';
+import { CommandPalette } from './components/CommandPalette';
 import type {
   ActivityLogItem,
   ChatMessage,
@@ -73,6 +75,7 @@ export default function App() {
   );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('dashboard');
   const [showUploadPanel, setShowUploadPanel] = useState(false);
 
@@ -107,6 +110,17 @@ export default function App() {
   const [activities, setActivities] = useState<ActivityLogItem[]>(() =>
     loadJsonStorage<ActivityLogItem[]>(STORAGE_KEYS.activity, [])
   );
+
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((o) => !o);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, []);
 
   // Sync theme & currency
   useEffect(() => {
@@ -324,6 +338,7 @@ export default function App() {
   );
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] flex">
       <Sidebar
         activeTab={activeTab}
@@ -383,6 +398,19 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              className="dm-btn-secondary hidden lg:inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              title="Open Command Palette (Ctrl+K)"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>Quick jump...</span>
+              <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px]">
+                ⌘K
+              </kbd>
+            </button>
+
             {dataset && (
               <div className="hidden md:inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/80 px-3 py-1.5 text-xs text-[var(--text-secondary)] max-w-[240px]">
                 <Database className="h-3.5 w-3.5 text-blue-500 shrink-0" />
@@ -435,7 +463,7 @@ export default function App() {
         </header>
 
         {/* Main Viewport */}
-        <main className="flex-1 flex flex-col px-4 py-6 sm:px-6 lg:px-8 sm:py-8">
+        <main className="dm-canvas-glow flex-1 flex flex-col px-4 py-6 sm:px-6 lg:px-8 sm:py-8">
           <div
             key={`${activeTab}-${showUploadPanel ? 'upload' : 'view'}`}
             className="dm-page-enter mx-auto w-full max-w-[1380px] flex-1"
@@ -646,6 +674,23 @@ export default function App() {
           </footer>
         </main>
       </div>
+
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        hasDataset={Boolean(dataset)}
+        theme={settings.theme}
+        onSelectTab={(tab) => {
+          setActiveTab(tab);
+          setShowUploadPanel(false);
+        }}
+        onOpenUpload={() => setShowUploadPanel(true)}
+        onLoadSample={handleLoadSample}
+        onToggleTheme={() =>
+          setSettings((s) => ({ ...s, theme: s.theme === 'dark' ? 'light' : 'dark' }))
+        }
+      />
     </div>
+    </MotionConfig>
   );
 }

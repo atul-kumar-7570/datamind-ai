@@ -204,6 +204,25 @@ export const MachineLearningSection: React.FC<MachineLearningSectionProps> = ({
             Engine: Node.js / TypeScript ML
           </span>
         </div>
+
+        {/* Visual Pipeline Strip */}
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-4 text-[11px] text-[var(--text-muted)]">
+          {[
+            '1. Complete Numeric Rows',
+            task === 'clustering' ? '2. K-Means++ Init' : `2. ${Math.round((1 - testSize) * 100)}/${Math.round(testSize * 100)} Split`,
+            '3. Z-Score Scaling (Train Only)',
+            '4. Held-Out Metric Evaluation',
+          ].map((step, i) => (
+            <span
+              key={step}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 px-2.5 py-1 font-mono"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
+              <span>{step}</span>
+              {i < 3 && <span className="sr-only">then</span>}
+            </span>
+          ))}
+        </div>
       </div>
 
       {/* Training Configurator */}

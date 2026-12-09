@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import {
   LayoutDashboard,
   MessageSquareText,
@@ -207,16 +208,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onSelectTab(item.id);
                         if (isMobile) onCloseMobile();
                       }}
-                      className={`group relative flex w-full items-center justify-between rounded-xl px-3 py-2 text-[13px] font-medium transition-all duration-150 whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                      className={`group relative flex w-full items-center justify-between rounded-xl px-3 py-2 text-[13px] font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                         isActive
-                          ? 'bg-gradient-to-r from-blue-600/15 to-indigo-600/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 shadow-xs'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] border border-transparent'
+                          ? 'text-blue-600 dark:text-blue-400'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
                       } ${isMini ? 'justify-center px-2' : ''}`}
                     >
-                      {isActive && !isMini && (
-                        <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-blue-500" />
+                      {isActive && (
+                        <motion.span
+                          layoutId={isMobile ? 'sidebar-pill-mobile' : 'sidebar-pill-desktop'}
+                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          className="absolute inset-0 rounded-xl bg-gradient-to-r from-blue-600/14 to-indigo-600/10 border border-blue-500/25 shadow-xs"
+                        />
                       )}
-                      <span className="flex items-center gap-2.5 min-w-0">
+                      {isActive && !isMini && (
+                        <span className="relative z-10 -ml-3 mr-1.5 h-4 w-[3px] rounded-r-full bg-blue-500" />
+                      )}
+                      <span className="relative z-10 flex items-center gap-2.5 min-w-0 flex-1">
                         <Icon
                           className={`h-4 w-4 shrink-0 transition-transform duration-150 ${
                             isActive ? 'text-blue-500' : 'group-hover:scale-105'
@@ -225,7 +233,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         {!isMini && <span className="truncate">{item.label}</span>}
                       </span>
                       {!isMini && badge !== null && (
-                        <span className="ml-2 rounded-full bg-blue-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-blue-500 tabular-nums">
+                        <span className="relative z-10 ml-2 rounded-full bg-blue-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-blue-500 tabular-nums">
                           {badge}
                         </span>
                       )}

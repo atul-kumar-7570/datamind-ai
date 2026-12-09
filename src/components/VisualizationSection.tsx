@@ -889,7 +889,16 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({
 
           {chartType === 'heatmap' && (
             analysis.correlations.columns.length >= 2 ? (
-              <div className="overflow-x-auto">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                  <span>Pearson r scale:</span>
+                  <div className="flex items-center gap-2 font-mono">
+                    <span className="text-red-400">-1.0 (Inverse)</span>
+                    <div className="h-2 w-28 rounded-full bg-gradient-to-r from-red-500/80 via-slate-500/20 to-blue-500/80" />
+                    <span className="text-blue-500">+1.0 (Direct)</span>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-xs">
                   <thead>
                     <tr>
@@ -928,6 +937,7 @@ export const VisualizationSection: React.FC<VisualizationSectionProps> = ({
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
             ) : (
               <p className="py-16 text-center text-xs text-[var(--text-muted)]">

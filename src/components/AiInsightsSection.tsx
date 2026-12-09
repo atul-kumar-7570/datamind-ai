@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   Sparkles,
   Send,
@@ -206,9 +207,9 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Conversational AI Data Analyst Chat */}
-      <div className="dm-card flex flex-col overflow-hidden">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
+      {/* Conversational AI Data Analyst Chat (7 cols on xl) */}
+      <div className="dm-card flex flex-col overflow-hidden xl:col-span-7">
         {/* Chat Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-6 py-4">
           <div className="flex items-center gap-3">
@@ -284,11 +285,14 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
           )}
 
           {activeThread.messages.map((msg) => (
-            <div
+            <motion.div
               key={msg.id}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.18 }}
               className={`rounded-xl p-4 ${
                 msg.role === 'user'
-                  ? 'ml-auto max-w-3xl border border-blue-500/30 bg-blue-600/10'
+                  ? 'ml-auto max-w-2xl border border-blue-500/30 bg-blue-600/10'
                   : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70'
               }`}
             >
@@ -334,7 +338,7 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
               ) : (
                 <p className="whitespace-pre-line text-sm text-[var(--text-primary)]">{msg.text}</p>
               )}
-            </div>
+            </motion.div>
           ))}
 
           {/* Live Streaming / Typing Bubble */}
@@ -394,15 +398,16 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
         </div>
       </div>
 
-      {/* Structured Executive AI Insights Card */}
+      {/* Structured Executive AI Insights & Grounded Context Rail (5 cols on xl) */}
+      <div className="space-y-6 xl:col-span-5">
       <div className="dm-card p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
-              Structured Executive AI Briefing
+              Executive AI Briefing
             </h2>
             <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              Generates a JSON-schema structured report (Executive Summary, Key Findings, and Recommended Actions) for {dataset.fileName}.
+              JSON-schema structured report for {dataset.fileName}.
             </p>
           </div>
 
@@ -462,7 +467,7 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4">
               <div>
                 <h4 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   Key Findings
@@ -533,6 +538,42 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Grounded Context Summary Pill Box */}
+      <div className="dm-card p-5">
+        <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          Grounded Context Sent to AI
+        </h3>
+        <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs">
+          <div className="rounded-lg bg-[var(--bg-elevated)] p-3">
+            <p className="text-[var(--text-muted)]">Dataset Shape</p>
+            <p className="mt-0.5 font-mono font-semibold text-[var(--text-primary)] tabular-nums">
+              {dataset.rows.length} × {dataset.columns.length}
+            </p>
+          </div>
+          <div className="rounded-lg bg-[var(--bg-elevated)] p-3">
+            <p className="text-[var(--text-muted)]">Quality / Alerts</p>
+            <p className="mt-0.5 font-mono font-semibold text-[var(--text-primary)] tabular-nums">
+              {analysis.qualityScore}/100 · {anomalies.totalAlerts} alerts
+            </p>
+          </div>
+          <div className="rounded-lg bg-[var(--bg-elevated)] p-3">
+            <p className="text-[var(--text-muted)]">Top Correlation</p>
+            <p className="mt-0.5 truncate font-mono font-semibold text-[var(--text-primary)]">
+              {analysis.correlations.strongestPairs[0]
+                ? `${analysis.correlations.strongestPairs[0].colA} ↔ ${analysis.correlations.strongestPairs[0].colB}`
+                : 'None'}
+            </p>
+          </div>
+          <div className="rounded-lg bg-[var(--bg-elevated)] p-3">
+            <p className="text-[var(--text-muted)]">Trained ML Runs</p>
+            <p className="mt-0.5 font-mono font-semibold text-[var(--text-primary)] tabular-nums">
+              {mlResults.filter((m) => m.datasetName === dataset.fileName).length} model(s)
+            </p>
+          </div>
+        </div>
+      </div>
       </div>
     </div>
   );
